@@ -993,7 +993,7 @@ func genVAX(g *gen) {
 	// stay in user mode.
 	const regs = 14 * 4 // R0 to R13
 	p("MOVPSL -4(SP)")
-	p("MOVAB -%d(SP), SP", regs+4)
+	p("SUBL2 $%d, SP", regs+4)
 	for i := 0; i < 14; i += 2 {
 		p("MOVQ R%d, %d(SP)", i, i*4)
 	}
