@@ -1545,6 +1545,7 @@ var (
 		"ppc64le": {"GOPPC64", "power8", "power9", "power10"},
 		"ppc64x":  {}, // A pseudo-arch representing both ppc64 and ppc64le
 		"s390x":   {},
+		"vax":     {},
 		"wasm":    {},
 		"riscv64": {"GORISCV64", "rva20u64", "rva22u64", "rva23u64"},
 	}

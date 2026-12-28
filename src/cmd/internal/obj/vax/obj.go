@@ -135,6 +135,71 @@ func preprocess(ctxt *obj.Link, cursym *obj.LSym, newprog obj.ProgAlloc) {
 			p.As = obj.AJMP // a tail call
 		}
 	}
+	if !ctxt.IsAsm {
+		pairMoves(cursym)
+	}
+}
+
+// pairMoves makes one MOVQ of two MOVL in a row that move two longwords next to
+// each other between memory and two registers next to each other. The operands
+// have their final registers and offsets here.
+func pairMoves(cursym *obj.LSym) {
+	target := make(map[*obj.Prog]bool)
+	for p := cursym.Func().Text; p != nil; p = p.Link {
+		if p.To.Type == obj.TYPE_BRANCH && p.To.Target() != nil {
+			target[p.To.Target()] = true
+		}
+	}
+	for _, jt := range cursym.Func().JumpTables {
+		for _, p := range jt.Targets {
+			target[p] = true
+		}
+	}
+
+	// next reports whether b is the longword after a.
+	next := func(a, b *obj.Addr) bool {
+		if a.Type != b.Type || a.Index != 0 || b.Index != 0 {
+			return false
+		}
+		switch a.Type {
+		case obj.TYPE_REG:
+			return REG_R0 <= a.Reg && b.Reg == a.Reg+1 && b.Reg <= REG_R13
+		case obj.TYPE_MEM:
+			if a.Reg != b.Reg || b.Offset != a.Offset+4 {
+				return false
+			}
+			frame := func(a *obj.Addr) bool {
+				return a.Sym == nil || a.Name == obj.NAME_AUTO || a.Name == obj.NAME_PARAM
+			}
+			return frame(a) && frame(b) || a.Sym == b.Sym && a.Name == b.Name
+		}
+		return false
+	}
+	for p := cursym.Func().Text; p != nil; p = p.Link {
+		q := p.Link
+		if q == nil || p.As != AMOVL || q.As != AMOVL || target[q] {
+			continue
+		}
+		load := p.From.Type == obj.TYPE_MEM && p.To.Type == obj.TYPE_REG
+		store := p.From.Type == obj.TYPE_REG && p.To.Type == obj.TYPE_MEM
+		if !load && !store {
+			continue
+		}
+		if load && p.To.Reg == q.From.Reg {
+			continue // the second address needs the first result
+		}
+		switch {
+		case next(&p.From, &q.From) && next(&p.To, &q.To):
+		case next(&q.From, &p.From) && next(&q.To, &p.To):
+			p.From, p.To = q.From, q.To
+		default:
+			continue
+		}
+		p.As = AMOVQ
+		// The debug information may refer to q, so it stays, without code.
+		q.As = obj.ANOP
+		q.From, q.To = obj.Addr{}, obj.Addr{}
+	}
 }
 
 // spadj returns by how much p lowers SP, and false if that is not known.
