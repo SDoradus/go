@@ -99,6 +99,7 @@ var (
 	asmArchS390X    = asmArch{name: "s390x", bigEndian: true, stack: "R15", lr: true}
 	asmArchWasm     = asmArch{name: "wasm", bigEndian: false, stack: "SP", lr: false}
 	asmArchLoong64  = asmArch{name: "loong64", bigEndian: false, stack: "R3", lr: true, retRegs: []string{"R4", "F0"}, writeResult: []string{"SYSCALL"}}
+	asmArchVAX      = asmArch{name: "vax", bigEndian: false, stack: "SP", lr: false}
 
 	arches = []*asmArch{
 		&asmArch386,
@@ -115,6 +116,7 @@ var (
 		&asmArchS390X,
 		&asmArchWasm,
 		&asmArchLoong64,
+		&asmArchVAX,
 	}
 )
 
@@ -763,6 +765,20 @@ func asmCheckVar(badf func(string, ...any), fn *asmFunc, line, expr string, off 
 				src = 4
 			case "MOVD", "FMOVD":
 				src = 8
+			}
+		case "vax":
+			// MOVQ often moves two arguments of 4 bytes, and the
+			// other instructions can have operands of several sizes.
+			switch op {
+			case "MOVB", "CLRB":
+				src = 1
+			case "MOVW", "CLRW":
+				src = 2
+			case "MOVL", "CLRL":
+				src = 4
+			case "MOVAB":
+				src = 4
+				addr = true
 			}
 		}
 	}
