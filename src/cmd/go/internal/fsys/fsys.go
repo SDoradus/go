@@ -130,6 +130,47 @@ func Bind(dir, mtpt string) {
 	binds = append(binds, replace{abs(mtpt), abs(dir)})
 }
 
+// added has the files that AddFiles added: directory, name, actual file.
+// Unlike overlay it can grow while other goroutines read the file system.
+var (
+	addedMu sync.RWMutex
+	added   map[string]map[string]string
+)
+
+// AddFiles makes the files of the directory from appear in the directory dir,
+// in addition to the ones that are there. Subdirectories are left out.
+// The overlay of the user has priority.
+func AddFiles(from, dir string) error {
+	list, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	files := make(map[string]string)
+	for _, d := range list {
+		if !d.IsDir() {
+			files[d.Name()] = filepath.Join(abs(from), d.Name())
+		}
+	}
+	addedMu.Lock()
+	defer addedMu.Unlock()
+	if added == nil {
+		added = make(map[string]map[string]string)
+	}
+	added[abs(dir)] = files
+	return nil
+}
+
+// Added returns the files that AddFiles added to dir, by name.
+// The caller must not change the map.
+func Added(dir string) map[string]string {
+	addedMu.RLock()
+	defer addedMu.RUnlock()
+	if added == nil {
+		return nil
+	}
+	return added[abs(dir)]
+}
+
 // cwd returns the current directory, caching it on first use.
 var cwd = sync.OnceValue(cwdOnce)
 
@@ -238,6 +279,12 @@ func stat(path string) info {
 		}
 		// Parent replaced by file; path is deleted.
 		return info{abs: apath, deleted: true}
+	}
+	if to := Added(filepath.Dir(apath))[filepath.Base(apath)]; to != "" {
+		return info{abs: apath, replaced: true, file: true, actual: to}
+	}
+	if len(Added(apath)) > 0 {
+		return info{abs: apath, replaced: true, dir: true, actual: path}
 	}
 	return info{abs: apath, replaced: replaced, actual: path}
 }
@@ -463,6 +510,11 @@ func ReadDir(name string) ([]fs.DirEntry, error) {
 	all := make(map[string]fs.DirEntry)
 	for _, d := range dirs {
 		all[d.Name()] = d
+	}
+	for cname, actual := range Added(info.abs) {
+		if cinfo, err := os.Stat(actual); err == nil {
+			all[cname] = fs.FileInfoToDirEntry(fakeFile{cname, cinfo})
+		}
 	}
 	for cname, cinfo := range info.children() {
 		if cinfo.dir {
