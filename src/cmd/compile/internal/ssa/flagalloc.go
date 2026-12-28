@@ -70,6 +70,13 @@ func flagalloc(f *Func) {
 		}
 	}
 
+	fragile := f.Config.flagsFragile
+	if fragile {
+		// The register allocator may put moves at the start and at the end
+		// of blocks.
+		clear(end)
+	}
+
 	// Compute which flags values will need to be spilled.
 	spill := map[ID]bool{}
 	for _, b := range f.Blocks {
@@ -98,6 +105,9 @@ func flagalloc(f *Func) {
 		}
 		for _, v := range b.ControlValues() {
 			if v != flag && v.Type.IsFlags() {
+				spill[v.ID] = true
+			}
+			if fragile && v.Type.IsFlags() && !isLastValue(b, v) {
 				spill[v.ID] = true
 			}
 		}
@@ -164,7 +174,7 @@ func flagalloc(f *Func) {
 			}
 		}
 		for i, v := range b.ControlValues() {
-			if v != flag && v.Type.IsFlags() {
+			if v.Type.IsFlags() && (v != flag || fragile && !isLastValue(b, v)) {
 				// Recalculate control value.
 				remove = append(remove, v)
 				c := copyFlags(v, b)
@@ -267,4 +277,9 @@ func copyFlags(v *Value, b *Block) *Value {
 		c.SetArg(i, a)
 	}
 	return c
+}
+
+// isLastValue reports whether v is the last value of b.
+func isLastValue(b *Block, v *Value) bool {
+	return len(b.Values) != 0 && v == b.Values[len(b.Values)-1]
 }

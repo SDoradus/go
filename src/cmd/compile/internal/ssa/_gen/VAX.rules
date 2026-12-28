@@ -1,0 +1,544 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Lowering arithmetic
+(Add(Ptr|32|16|8) ...) => (ADDL ...)
+(Add32carry ...) => (ADDLcarry ...)
+(Add32withcarry ...) => (ADWC ...)
+(Add32carrywithcarry ...) => (ADWCcarry ...)
+
+(Sub(Ptr|32|16|8) ...) => (SUBL ...)
+(Sub32carry ...) => (SUBLcarry ...)
+(Sub32withcarry ...) => (SBWC ...)
+
+(Mul(32|16|8) ...) => (MULL ...)
+(Mul32uhilo ...) => (EMULU ...)
+(Select0 (Mul32uover x y)) => (Select1 <typ.UInt32> (EMULU x y))
+(Select1 (Mul32uover x y)) => (SETLconst <typ.Bool> [vaxCC(vaxNE, 0)] (Select0 <typ.UInt32> (EMULU x y)))
+(Hmul32  x y) => (Select0 (EMUL x y))
+(Hmul32u x y) => (Select0 (EMULU x y))
+
+// (x + y) / 2 with x>=y  becomes  (x - y) / 2 + y
+(Avg32u <t> x y) => (ADDL (SRLLconst <t> (SUBL <t> x y) [1]) y)
+
+(Div32  x y) => (DIVL x y)
+(Div32u x y) => (Select0 (DIVMODLU x y))
+(Div16  x y) => (DIVL (SignExt16to32 x) (SignExt16to32 y))
+(Div16u x y) => (DIVL (ZeroExt16to32 x) (ZeroExt16to32 y))
+(Div8   x y) => (DIVL (SignExt8to32 x) (SignExt8to32 y))
+(Div8u  x y) => (DIVL (ZeroExt8to32 x) (ZeroExt8to32 y))
+
+(Mod32  x y) => (MODL x y)
+(Mod32u x y) => (Select1 (DIVMODLU x y))
+(Mod16  x y) => (MODL (SignExt16to32 x) (SignExt16to32 y))
+(Mod16u x y) => (MODL (ZeroExt16to32 x) (ZeroExt16to32 y))
+(Mod8   x y) => (MODL (SignExt8to32 x) (SignExt8to32 y))
+(Mod8u  x y) => (MODL (ZeroExt8to32 x) (ZeroExt8to32 y))
+
+(And(32|16|8) ...) => (ANDL ...)
+(Or(32|16|8) ...) => (ORL ...)
+(Xor(32|16|8) ...) => (XORL ...)
+
+(Neg(32|16|8) ...) => (NEGL ...)
+(Com(32|16|8) ...) => (NOTL ...)
+
+// Booleans are 0 or 1 in the low byte
+(AndB ...) => (ANDL ...)
+(OrB ...) => (ORL ...)
+(EqB x y) => (XORLconst [1] (XORL <typ.Bool> x y))
+(NeqB ...) => (XORL ...)
+(Not x) => (XORLconst [1] x)
+
+(OffPtr [off] ptr) => (ADDLconst [int32(off)] ptr)
+
+(Bswap32 <t> x) => (ORL (ANDLconst <t> [0x00ff00ff] (ROTLconst <t> [8] x)) (ANDLconst <t> [-0x00ff0100] (ROTLconst <t> [24] x)))
+(Bswap16 <t> x) => (ORL (SLLLconst <t> [8] x) (EXTZV <t> [vaxField(8, 8)] x))
+
+(Ctz32 ...) => (FFSL ...)
+(Ctz16 x) => (FFSL (ORLconst <typ.UInt32> [1<<16] x))
+(Ctz8  x) => (FFSL (ORLconst <typ.UInt32> [1<<8] x))
+(Ctz(32|16|8)NonZero ...) => (FFSL ...)
+
+// Lowering extension
+(SignExt8to16  ...) => (MOVBLSX ...)
+(SignExt8to32  ...) => (MOVBLSX ...)
+(SignExt16to32 ...) => (MOVWLSX ...)
+
+(ZeroExt8to16  ...) => (MOVBLZX ...)
+(ZeroExt8to32  ...) => (MOVBLZX ...)
+(ZeroExt16to32 ...) => (MOVWLZX ...)
+
+(Signmask x) => (SRALconst x [31])
+(Zeromask ...) => (LoweredZeromask ...)
+(Slicemask <t> x) => (SRALconst (NEGL <t> x) [31])
+
+// Because we ignore the high part of a register, truncations are copies.
+(Trunc16to8  ...) => (Copy ...)
+(Trunc32to8  ...) => (Copy ...)
+(Trunc32to16 ...) => (Copy ...)
+
+(CvtBoolToUint8 ...) => (Copy ...)
+
+// Lowering shifts. ASHL takes its count from a byte, but EXTZV its position
+// from a longword.
+(Lsh32x(32|16|8) <t> x y) && shiftIsBounded(v) => (SLLL <t> x y)
+(Lsh16x(32|16|8) <t> x y) && shiftIsBounded(v) => (SLLL <t> x y)
+(Lsh8x(32|16|8)  <t> x y) && shiftIsBounded(v) => (SLLL <t> x y)
+(Lsh(32|16|8)x32 <t> x y) && !shiftIsBounded(v) => (LoweredSLLL <t> x y)
+(Lsh(32|16|8)x16 <t> x y) && !shiftIsBounded(v) => (LoweredSLLL <t> x (ZeroExt16to32 y))
+(Lsh(32|16|8)x8  <t> x y) && !shiftIsBounded(v) => (LoweredSLLL <t> x (ZeroExt8to32 y))
+
+(Rsh32Ux32 <t> x y) && shiftIsBounded(v) => (SRLL <t> x y)
+(Rsh32Ux16 <t> x y) && shiftIsBounded(v) => (SRLL <t> x (ZeroExt16to32 y))
+(Rsh32Ux8  <t> x y) && shiftIsBounded(v) => (SRLL <t> x (ZeroExt8to32 y))
+(Rsh16Ux32 <t> x y) && shiftIsBounded(v) => (SRLL <t> (ZeroExt16to32 x) y)
+(Rsh16Ux16 <t> x y) && shiftIsBounded(v) => (SRLL <t> (ZeroExt16to32 x) (ZeroExt16to32 y))
+(Rsh16Ux8  <t> x y) && shiftIsBounded(v) => (SRLL <t> (ZeroExt16to32 x) (ZeroExt8to32 y))
+(Rsh8Ux32  <t> x y) && shiftIsBounded(v) => (SRLL <t> (ZeroExt8to32 x) y)
+(Rsh8Ux16  <t> x y) && shiftIsBounded(v) => (SRLL <t> (ZeroExt8to32 x) (ZeroExt16to32 y))
+(Rsh8Ux8   <t> x y) && shiftIsBounded(v) => (SRLL <t> (ZeroExt8to32 x) (ZeroExt8to32 y))
+
+(Rsh32Ux32 <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> x y)
+(Rsh32Ux16 <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> x (ZeroExt16to32 y))
+(Rsh32Ux8  <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> x (ZeroExt8to32 y))
+(Rsh16Ux32 <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> (ZeroExt16to32 x) y)
+(Rsh16Ux16 <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> (ZeroExt16to32 x) (ZeroExt16to32 y))
+(Rsh16Ux8  <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> (ZeroExt16to32 x) (ZeroExt8to32 y))
+(Rsh8Ux32  <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> (ZeroExt8to32 x) y)
+(Rsh8Ux16  <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> (ZeroExt8to32 x) (ZeroExt16to32 y))
+(Rsh8Ux8   <t> x y) && !shiftIsBounded(v) => (LoweredSRLL <t> (ZeroExt8to32 x) (ZeroExt8to32 y))
+
+(Rsh32x(32|16|8) <t> x y) && shiftIsBounded(v) => (SRAL <t> x y)
+(Rsh16x(32|16|8) <t> x y) && shiftIsBounded(v) => (SRAL <t> (SignExt16to32 x) y)
+(Rsh8x(32|16|8)  <t> x y) && shiftIsBounded(v) => (SRAL <t> (SignExt8to32 x) y)
+
+(Rsh32x32 <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> x y)
+(Rsh32x16 <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> x (ZeroExt16to32 y))
+(Rsh32x8  <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> x (ZeroExt8to32 y))
+(Rsh16x32 <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> (SignExt16to32 x) y)
+(Rsh16x16 <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> (SignExt16to32 x) (ZeroExt16to32 y))
+(Rsh16x8  <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> (SignExt16to32 x) (ZeroExt8to32 y))
+(Rsh8x32  <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> (SignExt8to32 x) y)
+(Rsh8x16  <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> (SignExt8to32 x) (ZeroExt16to32 y))
+(Rsh8x8   <t> x y) && !shiftIsBounded(v) => (LoweredSRAL <t> (SignExt8to32 x) (ZeroExt8to32 y))
+
+// constant shifts
+// generic opt rewrites all constant shifts to shift by Const64
+(Lsh32x64  x (Const64 [c])) && uint64(c) < 32 => (SLLLconst x [int32(c)])
+(Rsh32x64  x (Const64 [c])) && uint64(c) < 32 => (SRALconst x [int32(c)])
+(Rsh32Ux64 x (Const64 [c])) && uint64(c) < 32 => (SRLLconst x [int32(c)])
+(Lsh16x64  x (Const64 [c])) && uint64(c) < 16 => (SLLLconst x [int32(c)])
+(Rsh16x64  x (Const64 [c])) && uint64(c) < 16 => (EXTV  x [vaxField(int32(c), 16-int32(c))])
+(Rsh16Ux64 x (Const64 [c])) && uint64(c) < 16 => (EXTZV x [vaxField(int32(c), 16-int32(c))])
+(Lsh8x64   x (Const64 [c])) && uint64(c) < 8  => (SLLLconst x [int32(c)])
+(Rsh8x64   x (Const64 [c])) && uint64(c) < 8  => (EXTV  x [vaxField(int32(c), 8-int32(c))])
+(Rsh8Ux64  x (Const64 [c])) && uint64(c) < 8  => (EXTZV x [vaxField(int32(c), 8-int32(c))])
+
+// large constant shifts
+(Lsh32x64  _ (Const64 [c])) && uint64(c) >= 32 => (MOVLconst [0])
+(Rsh32Ux64 _ (Const64 [c])) && uint64(c) >= 32 => (MOVLconst [0])
+(Lsh16x64  _ (Const64 [c])) && uint64(c) >= 16 => (MOVLconst [0])
+(Rsh16Ux64 _ (Const64 [c])) && uint64(c) >= 16 => (MOVLconst [0])
+(Lsh8x64   _ (Const64 [c])) && uint64(c) >= 8  => (MOVLconst [0])
+(Rsh8Ux64  _ (Const64 [c])) && uint64(c) >= 8  => (MOVLconst [0])
+
+// large constant signed right shift, we leave the sign bit
+(Rsh32x64 x (Const64 [c])) && uint64(c) >= 32 => (SRALconst x [31])
+(Rsh16x64 x (Const64 [c])) && uint64(c) >= 16 => (EXTV x [vaxField(15, 1)])
+(Rsh8x64  x (Const64 [c])) && uint64(c) >= 8  => (EXTV x [vaxField(7, 1)])
+
+// rotates
+(RotateLeft32 ...) => (ROTL ...)
+(RotateLeft16 <t> x y) => (ORL
+	(SLLL <t> x (ANDLconst <typ.UInt32> [15] y))
+	(SRLL <t> (ZeroExt16to32 x) (ANDLconst <typ.UInt32> [15] (NEGL <typ.UInt32> y))))
+(RotateLeft8  <t> x y) => (ORL
+	(SLLL <t> x (ANDLconst <typ.UInt32> [7] y))
+	(SRLL <t> (ZeroExt8to32 x) (ANDLconst <typ.UInt32> [7] (NEGL <typ.UInt32> y))))
+
+// Lowering comparisons
+(Less(32|16|8)  x y) => (SET(L|W|B) [vaxLT] x y)
+(Less(32|16|8)U x y) => (SET(L|W|B) [vaxULT] x y)
+(Leq(32|16|8)   x y) => (SET(L|W|B) [vaxLE] x y)
+(Leq(32|16|8)U  x y) => (SET(L|W|B) [vaxULE] x y)
+(Eq(32|16|8)    x y) => (SET(L|W|B) [vaxEQ] x y)
+(Neq(32|16|8)   x y) => (SET(L|W|B) [vaxNE] x y)
+(EqPtr  x y) => (SETL [vaxEQ] x y)
+(NeqPtr x y) => (SETL [vaxNE] x y)
+
+(IsNonNil p) => (SETLconst [vaxCC(vaxNE, 0)] p)
+(IsInBounds idx len) => (SETL [vaxULT] idx len)
+(IsSliceInBounds idx len) => (SETL [vaxULE] idx len)
+
+// Lowering loads
+(Load <t> ptr mem) && (is32BitInt(t) || isPtr(t)) => (MOVLload ptr mem)
+(Load <t> ptr mem) && is16BitInt(t) => (MOVWload ptr mem)
+(Load <t> ptr mem) && (t.IsBoolean() || is8BitInt(t)) => (MOVBload ptr mem)
+
+// Lowering stores
+(Store {t} ptr val mem) && t.Size() == 4 => (MOVLstore ptr val mem)
+(Store {t} ptr val mem) && t.Size() == 2 => (MOVWstore ptr val mem)
+(Store {t} ptr val mem) && t.Size() == 1 => (MOVBstore ptr val mem)
+
+// Lowering moves
+(Move [0] _ _ mem) => mem
+(Move [1] dst src mem) => (MOVBstore dst (MOVBload src mem) mem)
+(Move [2] dst src mem) => (MOVWstore dst (MOVWload src mem) mem)
+(Move [4] dst src mem) => (MOVLstore dst (MOVLload src mem) mem)
+(Move [s] dst src mem) && (s == 3 || s > 4 && s <= vaxMoveQMax) => (MoveQ [s] dst src mem)
+(Move [s] dst src mem) && s > vaxMoveQMax && s <= vaxMoveCMax && logLargeCopy(v, s) => (MoveC [s] dst src mem)
+(Move [s] dst src mem) && s > vaxMoveCMax && logLargeCopy(v, s) => (MoveLoop [s] dst src mem)
+
+// Lowering zeroing
+(Zero [0] _ mem) => mem
+(Zero [1] ptr mem) => (MOVBstoreconst [0] ptr mem)
+(Zero [2] ptr mem) => (MOVWstoreconst [0] ptr mem)
+(Zero [4] ptr mem) => (MOVLstoreconst [0] ptr mem)
+(Zero [s] ptr mem) && (s == 3 || s > 4 && s <= vaxMoveQMax) => (ZeroQ [s] ptr mem)
+(Zero [s] ptr mem) && s > vaxMoveQMax && s <= vaxMoveCMax => (ZeroC [s] ptr mem)
+(Zero [s] ptr mem) && s > vaxMoveCMax => (ZeroLoop [s] ptr mem)
+
+// Lowering constants
+(Const8  [c]) => (MOVLconst [int32(c)])
+(Const16 [c]) => (MOVLconst [int32(c)])
+(Const32 ...) => (MOVLconst ...)
+(ConstNil) => (MOVLconst [0])
+(ConstBool [c]) => (MOVLconst [b2i32(c)])
+
+// Lowering calls
+(StaticCall ...) => (CALLstatic ...)
+(ClosureCall ...) => (CALLclosure ...)
+(InterCall ...) => (CALLinter ...)
+(TailCall ...) => (CALLtail ...)
+(TailCallInter ...) => (CALLtailinter ...)
+
+// Miscellaneous
+(NilCheck ...) => (LoweredNilCheck ...)
+(GetClosurePtr ...) => (LoweredGetClosurePtr ...)
+(GetCallerPC ...) => (LoweredGetCallerPC ...)
+(GetCallerSP ...) => (LoweredGetCallerSP ...)
+(Addr {sym} base) => (MOVAB {sym} base)
+(LocalAddr <t> {sym} base mem) && t.Elem().HasPointers() => (MOVAB {sym} (SPanchored base mem))
+(LocalAddr <t> {sym} base _)  && !t.Elem().HasPointers() => (MOVAB {sym} base)
+
+(WB ...) => (LoweredWB ...)
+
+(PanicBounds ...) => (LoweredPanicBoundsRR ...)
+(PanicExtend ...) => (LoweredPanicExtendRR ...)
+
+(LoweredPanicBoundsRR [kind] x (MOVLconst [c]) mem) => (LoweredPanicBoundsRC [kind] x {PanicBoundsC{C:int64(c)}} mem)
+(LoweredPanicBoundsRR [kind] (MOVLconst [c]) y mem) => (LoweredPanicBoundsCR [kind] {PanicBoundsC{C:int64(c)}} y mem)
+(LoweredPanicBoundsRC [kind] {p} (MOVLconst [c]) mem) => (LoweredPanicBoundsCC [kind] {PanicBoundsCC{Cx:int64(c), Cy:p.C}} mem)
+
+(LoweredPanicExtendRR [kind] hi lo (MOVLconst [c]) mem) => (LoweredPanicExtendRC [kind] hi lo {PanicBoundsC{C:int64(c)}} mem)
+(LoweredPanicExtendRR [kind] (MOVLconst [hi]) (MOVLconst [lo]) y mem) => (LoweredPanicBoundsCR [kind] {PanicBoundsC{C:int64(hi)<<32 + int64(uint32(lo))}} y mem)
+(LoweredPanicExtendRC [kind] {p} (MOVLconst [hi]) (MOVLconst [lo]) mem) => (LoweredPanicBoundsCC [kind] {PanicBoundsCC{Cx:int64(hi)<<32+int64(uint32(lo)), Cy:p.C}} mem)
+
+// Branches. The comparison is made in the block that branches.
+(If (SET(L|W|B) [cc] x y) yes no) => (BR [cc] (CMP(L|W|B) x y) yes no)
+(If (SET(L|W|B)const [a] x) yes no) => (BR [vaxCondOf(a)] (CMP(L|W|B)const [vaxConstOf(a)] x) yes no)
+(If cond yes no) => (BLBS cond yes no)
+
+(BLBS (SET(L|W|B) [cc] x y) yes no) => (BR [cc] (CMP(L|W|B) x y) yes no)
+(BLBS (SET(L|W|B)const [a] x) yes no) => (BR [vaxCondOf(a)] (CMP(L|W|B)const [vaxConstOf(a)] x) yes no)
+(BLBS (SETBITL [cc] x y) yes no) => (BR [cc] (BITL x y) yes no)
+(BLBS (SETBITLconst [a] x) yes no) => (BR [vaxCondOf(a)] (BITLconst [vaxConstOf(a)] x) yes no)
+(BLBS (XORLconst [c] x) yes no) && c&1 != 0 => (BLBS x no yes)
+(BLBS (XORLconst [c] x) yes no) && c&1 == 0 => (BLBS x yes no)
+(BLBS (MOV(BLZX|BLSX|WLZX|WLSX) x) yes no) => (BLBS x yes no)
+(BLBS (MOVLconst [c]) yes no) && c&1 != 0 => (First yes no)
+(BLBS (MOVLconst [c]) yes no) && c&1 == 0 => (First no yes)
+
+// Constants in comparisons
+(SETL [cc] x (MOVLconst [c])) => (SETLconst [vaxCC(cc, c)] x)
+(SETW [cc] x (MOVLconst [c])) => (SETWconst [vaxCC(cc, int32(int16(c)))] x)
+(SETB [cc] x (MOVLconst [c])) => (SETBconst [vaxCC(cc, int32(int8(c)))] x)
+(SETL [cc] (MOVLconst [c]) x) => (SETLconst [vaxCC(vaxCondSwap(cc), c)] x)
+(SETW [cc] (MOVLconst [c]) x) => (SETWconst [vaxCC(vaxCondSwap(cc), int32(int16(c)))] x)
+(SETB [cc] (MOVLconst [c]) x) => (SETBconst [vaxCC(vaxCondSwap(cc), int32(int8(c)))] x)
+(SETBITL [cc] x (MOVLconst [c])) => (SETBITLconst [vaxCC(cc, c)] x)
+
+(CMPL x (MOVLconst [c])) => (CMPLconst x [c])
+(CMPW x (MOVLconst [c])) => (CMPWconst x [int32(int16(c))])
+(CMPB x (MOVLconst [c])) => (CMPBconst x [int32(int8(c))])
+(BITL x (MOVLconst [c])) => (BITLconst x [c])
+(BR [cc] (CMPL (MOVLconst [c]) x) yes no) => (BR [vaxCondSwap(cc)] (CMPLconst x [c]) yes no)
+(BR [cc] (CMPW (MOVLconst [c]) x) yes no) => (BR [vaxCondSwap(cc)] (CMPWconst x [int32(int16(c))]) yes no)
+(BR [cc] (CMPB (MOVLconst [c]) x) yes no) => (BR [vaxCondSwap(cc)] (CMPBconst x [int32(int8(c))]) yes no)
+
+// Comparisons of constants
+(SETLconst [a] (MOVLconst [c])) => (MOVLconst [b2i32(vaxCondTrue(vaxCondOf(a), c, vaxConstOf(a)))])
+(SETWconst [a] (MOVLconst [c])) => (MOVLconst [b2i32(vaxCondTrue(vaxCondOf(a), int32(int16(c)), vaxConstOf(a)))])
+(SETBconst [a] (MOVLconst [c])) => (MOVLconst [b2i32(vaxCondTrue(vaxCondOf(a), int32(int8(c)), vaxConstOf(a)))])
+(SETBITLconst [a] (MOVLconst [c])) => (MOVLconst [b2i32(vaxCondTrue(vaxCondOf(a), c&vaxConstOf(a), 0))])
+(BR [cc] (CMPLconst (MOVLconst [x]) [y]) yes no) &&  vaxCondTrue(cc, x, y) => (First yes no)
+(BR [cc] (CMPLconst (MOVLconst [x]) [y]) yes no) && !vaxCondTrue(cc, x, y) => (First no yes)
+(BR [cc] (CMPWconst (MOVLconst [x]) [y]) yes no) &&  vaxCondTrue(cc, int32(int16(x)), y) => (First yes no)
+(BR [cc] (CMPWconst (MOVLconst [x]) [y]) yes no) && !vaxCondTrue(cc, int32(int16(x)), y) => (First no yes)
+(BR [cc] (CMPBconst (MOVLconst [x]) [y]) yes no) &&  vaxCondTrue(cc, int32(int8(x)), y) => (First yes no)
+(BR [cc] (CMPBconst (MOVLconst [x]) [y]) yes no) && !vaxCondTrue(cc, int32(int8(x)), y) => (First no yes)
+(BR [cc] (BITLconst (MOVLconst [x]) [y]) yes no) &&  vaxCondTrue(cc, x&y, 0) => (First yes no)
+(BR [cc] (BITLconst (MOVLconst [x]) [y]) yes no) && !vaxCondTrue(cc, x&y, 0) => (First no yes)
+
+// Unsigned comparisons with 0. The others are always true or false.
+(BR [cc] cmp:(CMP(L|W|B)const [0] _) yes no) && cc == vaxUGT => (BR [vaxNE] cmp yes no)
+(BR [cc] cmp:(CMP(L|W|B)const [0] _) yes no) && cc == vaxULE => (BR [vaxEQ] cmp yes no)
+(BR [cc] (CMP(L|W|B)const [0] _) yes no) && cc == vaxULT => (First no yes)
+(BR [cc] (CMP(L|W|B)const [0] _) yes no) && cc == vaxUGE => (First yes no)
+(BR [cc] (CMPLconst [1] x) yes no) && cc == vaxULT => (BR [vaxEQ] (CMPLconst [0] x) yes no)
+(BR [cc] (CMPLconst [1] x) yes no) && cc == vaxUGE => (BR [vaxNE] (CMPLconst [0] x) yes no)
+(SET(L|W|B)const [a] x) && vaxConstOf(a) == 0 && vaxCondOf(a) == vaxUGT => (SET(L|W|B)const [vaxCC(vaxNE, 0)] x)
+(SET(L|W|B)const [a] x) && vaxConstOf(a) == 0 && vaxCondOf(a) == vaxULE => (SET(L|W|B)const [vaxCC(vaxEQ, 0)] x)
+(SET(L|W|B)const [a] _) && vaxConstOf(a) == 0 && vaxCondOf(a) == vaxULT => (MOVLconst [0])
+(SET(L|W|B)const [a] _) && vaxConstOf(a) == 0 && vaxCondOf(a) == vaxUGE => (MOVLconst [1])
+
+// The opposite of a comparison
+(XORLconst [1] (SET(L|W|B|BITL) [cc] x y)) => (SET(L|W|B|BITL) [cc^1] x y)
+(XORLconst [1] (SET(L|W|B|BITL)const [a] x)) => (SET(L|W|B|BITL)const [a^(1<<32)] x)
+
+// Tests of bits. BITL sets N and Z from the result and clears V.
+(SETLconst [a] (ANDL x y)) && vaxConstOf(a) == 0 && vaxCondSigned(vaxCondOf(a)) => (SETBITL [vaxCondOf(a)] x y)
+(SETLconst [a] (ANDLconst [m] x)) && vaxConstOf(a) == 0 && vaxCondSigned(vaxCondOf(a)) => (SETBITLconst [vaxCC(vaxCondOf(a), m)] x)
+(BR [cc] (CMPLconst [0] z:(ANDL x y)) yes no) && z.Uses == 1 && vaxCondSigned(cc) => (BR [cc] (BITL x y) yes no)
+(BR [cc] (CMPLconst [0] z:(ANDLconst [m] x)) yes no) && z.Uses == 1 && vaxCondSigned(cc) => (BR [cc] (BITLconst [m] x) yes no)
+
+// Patterns made by dec64
+(ANDL (SETLconst [a] x) (SETLconst [d] y)) && a == vaxCC(vaxEQ, 0) && d == a => (SETLconst [a] (ORL <x.Type> x y))
+(ORL  (SETLconst [a] x) (SETLconst [d] y)) && a == vaxCC(vaxNE, 0) && d == a => (SETLconst [a] (ORL <x.Type> x y))
+(ANDL (SETL [a] x y) (SETL [d] w z)) && a == vaxEQ && d == vaxEQ => (SETLconst [vaxCC(vaxEQ, 0)] (ORL <typ.UInt32> (XORL <typ.UInt32> x y) (XORL <typ.UInt32> w z)))
+(ORL  (SETL [a] x y) (SETL [d] w z)) && a == vaxNE && d == vaxNE => (SETLconst [vaxCC(vaxNE, 0)] (ORL <typ.UInt32> (XORL <typ.UInt32> x y) (XORL <typ.UInt32> w z)))
+(LoweredZeromask (MOVLconst [c])) && c == 0 => (MOVLconst [0])
+(LoweredZeromask (MOVLconst [c])) && c != 0 => (MOVLconst [-1])
+
+// Fold constants into instructions
+(ADDL x (MOVLconst <t> [c])) && !t.IsPtr() => (ADDLconst [c] x)
+(ADDLcarry x (MOVLconst [c])) => (ADDLconstcarry [c] x)
+(ADWC x (MOVLconst [c]) f) => (ADWCconst [c] x f)
+(SUBL x (MOVLconst [c])) => (ADDLconst [-c] x)
+(SUBL (MOVLconst [c]) x) => (RSBLconst [c] x)
+(SUBLcarry x (MOVLconst [c])) => (SUBLconstcarry [c] x)
+(SBWC x (MOVLconst [c]) f) => (SBWCconst [c] x f)
+(MULL x (MOVLconst [c])) => (MULLconst [c] x)
+(ANDL x (MOVLconst [c])) => (ANDLconst [c] x)
+(BICL x (MOVLconst [c])) => (ANDLconst [^c] x)
+(BICL (MOVLconst [0]) _) => (MOVLconst [0])
+(ORL x (MOVLconst [c])) => (ORLconst [c] x)
+(XORL x (MOVLconst [c])) => (XORLconst [c] x)
+(RSBLconst [0] x) => (NEGL x)
+
+(SLLL x (MOVLconst [c])) && uint32(c) < 32 => (SLLLconst [c] x)
+(SRLL x (MOVLconst [c])) && uint32(c) < 32 => (SRLLconst [c] x)
+(SRAL x (MOVLconst [c])) && uint32(c) < 32 => (SRALconst [c] x)
+(LoweredSLLL x (MOVLconst [c])) && uint32(c) < 32 => (SLLLconst [c] x)
+(LoweredSRLL x (MOVLconst [c])) && uint32(c) < 32 => (SRLLconst [c] x)
+(LoweredSRAL x (MOVLconst [c])) && uint32(c) < 32 => (SRALconst [c] x)
+(LoweredS(L|R)LL _ (MOVLconst [c])) && uint32(c) >= 32 => (MOVLconst [0])
+(LoweredSRAL x (MOVLconst [c])) && uint32(c) >= 32 => (SRALconst [31] x)
+(LoweredSLLL x y:(ANDLconst [m] _)) && uint32(m) < 32 => (SLLL x y)
+(LoweredSRLL x y:(ANDLconst [m] _)) && uint32(m) < 32 => (SRLL x y)
+(LoweredSRAL x y:(ANDLconst [m] _)) && uint32(m) < 32 => (SRAL x y)
+(ROTL x (MOVLconst [c])) => (ROTLconst [c&31] x)
+(ROTL x (MOV(BLZX|BLSX|WLZX|WLSX) y)) => (ROTL x y)
+(SLLL x (MOV(BLZX|BLSX|WLZX|WLSX) y)) => (SLLL x y)
+(ROTLconst [c] (ROTLconst [d] x)) => (ROTLconst [(c+d)&31] x)
+
+(S(LL|RL|RA)Lconst [0] x) => x
+(ROTLconst [0] x) => x
+
+// Bit fields
+(SRLLconst [c] (SLLLconst [d] x)) && c >= d => (EXTZV [vaxField(c-d, 32-c)] x)
+(SRALconst [c] (SLLLconst [d] x)) && c >= d => (EXTV  [vaxField(c-d, 32-c)] x)
+(SLLLconst [c] (SLLLconst [d] x)) && c+d < 32 => (SLLLconst [c+d] x)
+(SRLLconst [c] (SRLLconst [d] x)) && c+d < 32 => (SRLLconst [c+d] x)
+(SRALconst [c] (SRALconst [d] x)) => (SRALconst [min(c+d, 31)] x)
+(ANDLconst [m] (SRLLconst [c] x)) && m > 0 && isPowerOfTwo(int64(m)+1) => (EXTZV [vaxField(c, min(32-c, int32(log64(int64(m)+1))))] x)
+(MOVBLZX (SRLLconst [c] x)) => (EXTZV [vaxField(c, min(32-c, 8))] x)
+(MOVWLZX (SRLLconst [c] x)) => (EXTZV [vaxField(c, min(32-c, 16))] x)
+(MOVBLSX (SRLLconst [c] x)) && c <= 24 => (EXTV [vaxField(c, 8)] x)
+(MOVWLSX (SRLLconst [c] x)) && c <= 16 => (EXTV [vaxField(c, 16)] x)
+(MOVBLZX (EXTZV [f] x)) && f>>5 <= 8 => (EXTZV [f] x)
+(MOVWLZX (EXTZV [f] x)) && f>>5 <= 16 => (EXTZV [f] x)
+(ANDLconst [m] x) && m == 0xff => (MOVBLZX x)
+(ANDLconst [m] x) && m == 0xffff => (MOVWLZX x)
+
+// Multiplication
+(MULLconst [0] _) => (MOVLconst [0])
+(MULLconst [1] x) => x
+(MULLconst [-1] x) => (NEGL x)
+(MULLconst [c] (MULLconst [d] x)) => (MULLconst [c*d] x)
+(MULLconst [3] x) => (MOVAWidx x x)
+(MULLconst [5] x) => (MOVALidx x x)
+(MULLconst [9] x) => (MOVAQidx x x)
+(MULLconst [c] x) && isPowerOfTwo(c) => (SLLLconst [int32(log32(c))] x)
+(MULLconst [c] x) && isPowerOfTwo(c+1) && c >= 7 => (SUBL (SLLLconst <v.Type> [int32(log32(c+1))] x) x)
+(MULLconst [c] x) && isPowerOfTwo(c-1) && c >= 17 => (ADDL (SLLLconst <v.Type> [int32(log32(c-1))] x) x)
+(MULLconst [c] x) && c%3 == 0 && isPowerOfTwo(c/3) => (SLLLconst [int32(log32(c/3))] (MOVAWidx <v.Type> x x))
+(MULLconst [c] x) && c%5 == 0 && isPowerOfTwo(c/5) => (SLLLconst [int32(log32(c/5))] (MOVALidx <v.Type> x x))
+(MULLconst [c] x) && c%9 == 0 && isPowerOfTwo(c/9) => (SLLLconst [int32(log32(c/9))] (MOVAQidx <v.Type> x x))
+
+// Addresses
+(ADDLconst [c] x:(SP)) => (MOVAB [c] x) // so it is rematerializeable
+(ADDL x (SLLLconst [3] y)) => (MOVAQidx x y)
+(ADDL x (SLLLconst [2] y)) => (MOVALidx x y)
+(ADDL x (SLLLconst [1] y)) => (MOVAWidx x y)
+(ADDLconst [c] z:(ADDL x y)) && z.Uses == 1 => (MOVABidx [c] x y)
+(ADDL z:(ADDLconst [c] x) y) && z.Uses == 1 => (MOVABidx [c] x y)
+(ADDL x (MOVAB [c] {s} y)) && x.Op != OpSB && y.Op != OpSB => (MOVABidx [c] {s} y x)
+(ADDLconst [c] (MOVAB [d] {s} x)) && is32Bit(int64(c)+int64(d)) => (MOVAB [c+d] {s} x)
+(ADDLconst [c] (MOVA(B|W|L|Q)idx [d] {s} x y)) && is32Bit(int64(c)+int64(d)) => (MOVA(B|W|L|Q)idx [c+d] {s} x y)
+(MOVAB [c] {s} (ADDLconst [d] x)) && is32Bit(int64(c)+int64(d)) => (MOVAB [c+d] {s} x)
+(MOVAB [c] {s} z:(ADDL x y)) && z.Uses == 1 && x.Op != OpSB && y.Op != OpSB => (MOVABidx [c] {s} x y)
+(MOVAB [off1] {sym1} (MOVAB [off2] {sym2} x)) && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVAB [off1+off2] {mergeSym(sym1,sym2)} x)
+(MOVAB [off1] {sym1} (MOVA(B|W|L|Q)idx [off2] {sym2} x y)) && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVA(B|W|L|Q)idx [off1+off2] {mergeSym(sym1,sym2)} x y)
+(MOVA(B|W|L|Q)idx [c] {s} (ADDLconst [d] x) y) && is32Bit(int64(c)+int64(d)) => (MOVA(B|W|L|Q)idx [c+d] {s} x y)
+(MOVABidx [c] {s} x (ADDLconst [d] y)) && is32Bit(int64(c)+  int64(d)) => (MOVABidx [c+  d] {s} x y)
+(MOVAWidx [c] {s} x (ADDLconst [d] y)) && is32Bit(int64(c)+2*int64(d)) => (MOVAWidx [c+2*d] {s} x y)
+(MOVALidx [c] {s} x (ADDLconst [d] y)) && is32Bit(int64(c)+4*int64(d)) => (MOVALidx [c+4*d] {s} x y)
+(MOVAQidx [c] {s} x (ADDLconst [d] y)) && is32Bit(int64(c)+8*int64(d)) => (MOVAQidx [c+8*d] {s} x y)
+(MOVA(B|W|L|Q)idx [off1] {sym1} (MOVAB [off2] {sym2} x) y) && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVA(B|W|L|Q)idx [off1+off2] {mergeSym(sym1,sym2)} x y)
+(MOVABidx [c] {s} x (SLLLconst [1] y)) => (MOVAWidx [c] {s} x y)
+(MOVABidx [c] {s} x (SLLLconst [2] y)) => (MOVALidx [c] {s} x y)
+(MOVABidx [c] {s} x (SLLLconst [3] y)) => (MOVAQidx [c] {s} x y)
+(MOVAWidx [c] {s} x (SLLLconst [1] y)) => (MOVALidx [c] {s} x y)
+(MOVAWidx [c] {s} x (SLLLconst [2] y)) => (MOVAQidx [c] {s} x y)
+(MOVALidx [c] {s} x (SLLLconst [1] y)) => (MOVAQidx [c] {s} x y)
+
+// Sign extended loads
+// Note: The combined instruction must end up in the same block
+// as the original load. If not, we end up making a value with
+// memory type live in two different blocks, which can lead to
+// multiple memory values alive simultaneously.
+// Make sure we don't combine these ops if the load has another use.
+// This prevents a single load from being split into multiple loads
+// which then might return different values.  See test/atomicload.go.
+(MOVBLSX x:(MOVBload [off] {sym} ptr mem)) && x.Uses == 1 && clobber(x) => @x.Block (MOVBLSXload <v.Type> [off] {sym} ptr mem)
+(MOVBLZX x:(MOVBload [off] {sym} ptr mem)) && x.Uses == 1 && clobber(x) => @x.Block (MOVBload <v.Type> [off] {sym} ptr mem)
+(MOVWLSX x:(MOVWload [off] {sym} ptr mem)) && x.Uses == 1 && clobber(x) => @x.Block (MOVWLSXload <v.Type> [off] {sym} ptr mem)
+(MOVWLZX x:(MOVWload [off] {sym} ptr mem)) && x.Uses == 1 && clobber(x) => @x.Block (MOVWload <v.Type> [off] {sym} ptr mem)
+
+// Replace a load from the location of the preceding store with an extension or a copy
+(MOVBload [off] {sym} ptr (MOVBstore [off2] {sym2} ptr2 x _)) && sym == sym2 && off == off2 && isSamePtr(ptr, ptr2) => (MOVBLZX x)
+(MOVWload [off] {sym} ptr (MOVWstore [off2] {sym2} ptr2 x _)) && sym == sym2 && off == off2 && isSamePtr(ptr, ptr2) => (MOVWLZX x)
+(MOVLload [off] {sym} ptr (MOVLstore [off2] {sym2} ptr2 x _)) && sym == sym2 && off == off2 && isSamePtr(ptr, ptr2) => x
+(MOVBLSXload [off] {sym} ptr (MOVBstore [off2] {sym2} ptr2 x _)) && sym == sym2 && off == off2 && isSamePtr(ptr, ptr2) => (MOVBLSX x)
+(MOVWLSXload [off] {sym} ptr (MOVWstore [off2] {sym2} ptr2 x _)) && sym == sym2 && off == off2 && isSamePtr(ptr, ptr2) => (MOVWLSX x)
+
+// Fold extensions and ANDs together
+(MOVBLZX (ANDLconst [c] x)) => (ANDLconst [c & 0xff] x)
+(MOVWLZX (ANDLconst [c] x)) => (ANDLconst [c & 0xffff] x)
+(MOVBLSX (ANDLconst [c] x)) && c & 0x80 == 0 => (ANDLconst [c & 0x7f] x)
+(MOVWLSX (ANDLconst [c] x)) && c & 0x8000 == 0 => (ANDLconst [c & 0x7fff] x)
+// An extension is made anew from its operand and not replaced by the inner
+// one: that may have a smaller type and lose its high bits in a spill.
+(MOVBLSX (MOV(BLSX|BLZX|WLSX|WLZX) x)) => (MOVBLSX x)
+(MOVBLZX (MOV(BLSX|BLZX|WLSX|WLZX) x)) => (MOVBLZX x)
+(MOVWL(S|S|Z|Z)X (MOVWL(S|Z|S|Z)X x)) => (MOVWL(S|S|Z|Z)X x)
+(MOVWL(S|Z)X (MOVBLZX x)) => (MOVBLZX x)
+(MOVWLSX (MOVBLSX x)) => (MOVBLSX x)
+(ANDLconst [c] (MOVBLZX x)) => (ANDLconst [c & 0xff] x)
+(ANDLconst [c] (MOVWLZX x)) => (ANDLconst [c & 0xffff] x)
+
+// Don't extend before storing
+(MOVWstore [off] {sym} ptr (MOVWL(S|Z)X x) mem) => (MOVWstore [off] {sym} ptr x mem)
+(MOVBstore [off] {sym} ptr (MOV(BLSX|BLZX|WLSX|WLZX) x) mem) => (MOVBstore [off] {sym} ptr x mem)
+
+// Fold addresses into loads and stores. This is also needed for the liveness
+// analysis, which has to know what variables are read and written.
+(MOV(L|W|B|WLSX|BLSX)load [off1] {sym} (ADDLconst [off2] ptr) mem) && is32Bit(int64(off1)+int64(off2)) =>
+	(MOV(L|W|B|WLSX|BLSX)load [off1+off2] {sym} ptr mem)
+(MOV(L|W|B)store [off1] {sym} (ADDLconst [off2] ptr) val mem) && is32Bit(int64(off1)+int64(off2)) =>
+	(MOV(L|W|B)store [off1+off2] {sym} ptr val mem)
+(MOV(L|W|B)storeconst [sc] {s} (ADDLconst [off] ptr) mem) && sc.canAdd32(off) =>
+	(MOV(L|W|B)storeconst [sc.addOffset32(off)] {s} ptr mem)
+(MOV(L|W|B|WLSX|BLSX)load [off1] {sym1} (MOVAB [off2] {sym2} base) mem) && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOV(L|W|B|WLSX|BLSX)load [off1+off2] {mergeSym(sym1,sym2)} base mem)
+(MOV(L|W|B)store [off1] {sym1} (MOVAB [off2] {sym2} base) val mem) && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOV(L|W|B)store [off1+off2] {mergeSym(sym1,sym2)} base val mem)
+(MOV(L|W|B)storeconst [sc] {sym1} (MOVAB [off] {sym2} ptr) mem) && canMergeSym(sym1, sym2) && sc.canAdd32(off) =>
+	(MOV(L|W|B)storeconst [sc.addOffset32(off)] {mergeSym(sym1, sym2)} ptr mem)
+
+// Fold constants into stores
+(MOVLstore [off] {sym} ptr (MOVLconst [c]) mem) => (MOVLstoreconst [makeValAndOff(c,off)] {sym} ptr mem)
+(MOVWstore [off] {sym} ptr (MOVLconst [c]) mem) => (MOVWstoreconst [makeValAndOff(int32(int16(c)),off)] {sym} ptr mem)
+(MOVBstore [off] {sym} ptr (MOVLconst [c]) mem) => (MOVBstoreconst [makeValAndOff(int32(int8(c)),off)] {sym} ptr mem)
+
+// Index mode. An address with other uses is computed once.
+(MOVBload [off1] {sym1} a:(MOVABidx [off2] {sym2} p i) mem) && a.Uses == 1 && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVBloadidx [off1+off2] {mergeSym(sym1,sym2)} p i mem)
+(MOVWload [off1] {sym1} a:(MOVAWidx [off2] {sym2} p i) mem) && a.Uses == 1 && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVWloadidx [off1+off2] {mergeSym(sym1,sym2)} p i mem)
+(MOVLload [off1] {sym1} a:(MOVALidx [off2] {sym2} p i) mem) && a.Uses == 1 && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVLloadidx [off1+off2] {mergeSym(sym1,sym2)} p i mem)
+(MOVBstore [off1] {sym1} a:(MOVABidx [off2] {sym2} p i) val mem) && a.Uses == 1 && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVBstoreidx [off1+off2] {mergeSym(sym1,sym2)} p i val mem)
+(MOVWstore [off1] {sym1} a:(MOVAWidx [off2] {sym2} p i) val mem) && a.Uses == 1 && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVWstoreidx [off1+off2] {mergeSym(sym1,sym2)} p i val mem)
+(MOVLstore [off1] {sym1} a:(MOVALidx [off2] {sym2} p i) val mem) && a.Uses == 1 && is32Bit(int64(off1)+int64(off2)) && canMergeSym(sym1, sym2) =>
+	(MOVLstoreidx [off1+off2] {mergeSym(sym1,sym2)} p i val mem)
+(MOVBload [off] {sym} a:(ADDL p i) mem) && a.Uses == 1 && p.Op != OpSB => (MOVBloadidx [off] {sym} p i mem)
+(MOVBstore [off] {sym} a:(ADDL p i) val mem) && a.Uses == 1 && p.Op != OpSB => (MOVBstoreidx [off] {sym} p i val mem)
+(MOVBstoreidx [off] {sym} p i (MOV(BLSX|BLZX|WLSX|WLZX) x) mem) => (MOVBstoreidx [off] {sym} p i x mem)
+(MOVWstoreidx [off] {sym} p i (MOVWL(S|Z)X x) mem) => (MOVWstoreidx [off] {sym} p i x mem)
+(MOVBLZX x:(MOVBloadidx _ _ _)) => x
+(MOVWLZX x:(MOVWloadidx _ _ _)) => x
+
+// Generic simplifications
+(ADDL x (NEGL y)) => (SUBL x y)
+(SUBL x (NEGL y)) => (ADDL x y)
+(SUBL x x) => (MOVLconst [0])
+(ANDL x x) => x
+(ANDL x (NOTL y)) => (BICL x y)
+(ORL  x x) => x
+(XORL x x) => (MOVLconst [0])
+(NEGL (SUBL x y)) => (SUBL y x)
+(NEGL (NEGL x)) => x
+(NOTL (NOTL x)) => x
+
+(ADDLconst [0] x) => x
+(ANDLconst [0] _) => (MOVLconst [0])
+(ANDLconst [-1] x) => x
+(ORLconst [0] x) => x
+(ORLconst [-1] _) => (MOVLconst [-1])
+(XORLconst [0] x) => x
+(XORLconst [-1] x) => (NOTL x)
+
+// Constant folding
+(ADDLconst [c] (MOVLconst [d])) => (MOVLconst [c+d])
+(ADDLconst [c] (ADDLconst [d] x)) => (ADDLconst [c+d] x)
+(ADDLconst [c] (RSBLconst [d] x)) => (RSBLconst [c+d] x)
+(RSBLconst [c] (MOVLconst [d])) => (MOVLconst [c-d])
+(RSBLconst [c] (ADDLconst [d] x)) => (RSBLconst [c-d] x)
+(SLLLconst [c] (MOVLconst [d])) => (MOVLconst [d<<uint32(c)])
+(SRLLconst [c] (MOVLconst [d])) => (MOVLconst [int32(uint32(d)>>uint32(c))])
+(SRALconst [c] (MOVLconst [d])) => (MOVLconst [d>>uint32(c)])
+(EXTZV [f] (MOVLconst [d])) => (MOVLconst [int32(uint32(d)>>uint32(f&31)<<uint32(32-f>>5)>>uint32(32-f>>5))])
+(EXTV  [f] (MOVLconst [d])) => (MOVLconst [d>>uint32(f&31)<<uint32(32-f>>5)>>uint32(32-f>>5)])
+(MULLconst [c] (MOVLconst [d])) => (MOVLconst [c*d])
+(DIVL (MOVLconst [c]) (MOVLconst [d])) && d != 0 => (MOVLconst [c/d])
+(MODL (MOVLconst [c]) (MOVLconst [d])) && d != 0 => (MOVLconst [c%d])
+(Select0 (DIVMODLU (MOVLconst [c]) (MOVLconst [d]))) && d != 0 => (MOVLconst [int32(uint32(c)/uint32(d))])
+(Select1 (DIVMODLU (MOVLconst [c]) (MOVLconst [d]))) && d != 0 => (MOVLconst [int32(uint32(c)%uint32(d))])
+(Select0 (EMULU (MOVLconst [c]) (MOVLconst [d]))) => (MOVLconst [int32((uint64(uint32(c))*uint64(uint32(d)))>>32)])
+(Select1 (EMULU (MOVLconst [c]) (MOVLconst [d]))) => (MOVLconst [c*d])
+(Select0 (EMULU (MOVLconst [0]) _)) => (MOVLconst [0])
+(Select1 (EMULU (MOVLconst [0]) _)) => (MOVLconst [0])
+(Select0 (EMULU (MOVLconst [1]) _)) => (MOVLconst [0])
+(Select1 (EMULU (MOVLconst [1]) x)) => x
+(ANDLconst [c] (MOVLconst [d])) => (MOVLconst [c&d])
+(ANDLconst [c] (ANDLconst [d] x)) => (ANDLconst [c&d] x)
+(ORLconst [c] (MOVLconst [d])) => (MOVLconst [c|d])
+(ORLconst [c] (ORLconst [d] x)) => (ORLconst [c|d] x)
+(XORLconst [c] (MOVLconst [d])) => (MOVLconst [c^d])
+(XORLconst [c] (XORLconst [d] x)) => (XORLconst [c^d] x)
+(NEGL (MOVLconst [c])) => (MOVLconst [-c])
+(NOTL (MOVLconst [c])) => (MOVLconst [^c])
+(ROTLconst [c] (MOVLconst [d])) => (MOVLconst [int32(uint32(d)<<uint32(c)|uint32(d)>>uint32(32-c))])
+(FFSL (MOVLconst [c])) => (MOVLconst [int32(ntz32(c))])
+(MOVBLSX (MOVLconst [c])) => (MOVLconst [int32(int8(c))])
+(MOVBLZX (MOVLconst [c])) => (MOVLconst [int32(uint8(c))])
+(MOVWLSX (MOVLconst [c])) => (MOVLconst [int32(int16(c))])
+(MOVWLZX (MOVLconst [c])) => (MOVLconst [int32(uint16(c))])

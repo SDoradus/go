@@ -49,6 +49,7 @@ type Config struct {
 	haveBswap64    bool      // architecture implements Bswap64
 	haveBswap32    bool      // architecture implements Bswap32
 	haveBswap16    bool      // architecture implements Bswap16
+	flagsFragile   bool      // even a move changes flags, so those of a branch must be set right before it
 	haveCondSelect bool      // architecture implements CondSelect
 
 	// mulRecipes[x] = function to build v * x from v.
@@ -358,6 +359,21 @@ func NewConfig(arch string, types Types, ctxt *obj.Link, optimize, softfloat boo
 		c.floatParamRegs = paramFloatRegRISCV64
 		c.FPReg = framepointerRegRISCV64
 		c.hasGReg = true
+	case "vax":
+		c.PtrSize = 4
+		c.RegSize = 4
+		c.lowerBlock = rewriteBlockVAX
+		c.lowerValue = rewriteValueVAX
+		c.registers = registersVAX[:]
+		c.gpRegMask = gpRegMaskVAX
+		c.fpRegMask = fpRegMaskVAX
+		c.FPReg = framepointerRegVAX
+		c.LinkReg = linkRegVAX
+		c.hasGReg = true
+		c.unalignedOK = true
+		c.haveBswap32 = true
+		c.haveBswap16 = true
+		c.flagsFragile = true
 	case "wasm":
 		c.PtrSize = 8
 		c.RegSize = 8

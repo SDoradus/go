@@ -11,6 +11,7 @@ import (
 	"cmd/internal/obj/ppc64"
 	"cmd/internal/obj/riscv"
 	"cmd/internal/obj/s390x"
+	"cmd/internal/obj/vax"
 	"cmd/internal/obj/wasm"
 	"cmd/internal/obj/x86"
 )
@@ -161,6 +162,9 @@ const (
 	BlockS390XCGIJ
 	BlockS390XCLIJ
 	BlockS390XCLGIJ
+
+	BlockVAXBR
+	BlockVAXBLBS
 
 	BlockPlain
 	BlockIf
@@ -319,6 +323,9 @@ var blockString = [...]string{
 	BlockS390XCLIJ:  "CLIJ",
 	BlockS390XCLGIJ: "CLGIJ",
 
+	BlockVAXBR:   "BR",
+	BlockVAXBLBS: "BLBS",
+
 	BlockPlain:     "Plain",
 	BlockIf:        "If",
 	BlockDefer:     "Defer",
@@ -344,6 +351,8 @@ func (k BlockKind) AuxIntType() string {
 		return "uint8"
 	case BlockS390XCLGIJ:
 		return "uint8"
+	case BlockVAXBR:
+		return "int64"
 	}
 	return ""
 }
@@ -6440,6 +6449,116 @@ const (
 	OpS390XSTM4
 	OpS390XLoweredMove
 	OpS390XLoweredZero
+
+	OpVAXADDL
+	OpVAXADDLconst
+	OpVAXSUBL
+	OpVAXRSBLconst
+	OpVAXMULL
+	OpVAXMULLconst
+	OpVAXNEGL
+	OpVAXADDLcarry
+	OpVAXADDLconstcarry
+	OpVAXADWC
+	OpVAXADWCconst
+	OpVAXADWCcarry
+	OpVAXSUBLcarry
+	OpVAXSUBLconstcarry
+	OpVAXSBWC
+	OpVAXSBWCconst
+	OpVAXEMUL
+	OpVAXEMULU
+	OpVAXDIVL
+	OpVAXMODL
+	OpVAXDIVMODLU
+	OpVAXANDL
+	OpVAXANDLconst
+	OpVAXBICL
+	OpVAXORL
+	OpVAXORLconst
+	OpVAXXORL
+	OpVAXXORLconst
+	OpVAXNOTL
+	OpVAXSLLL
+	OpVAXSLLLconst
+	OpVAXSRLL
+	OpVAXSRLLconst
+	OpVAXSRAL
+	OpVAXSRALconst
+	OpVAXLoweredSLLL
+	OpVAXLoweredSRLL
+	OpVAXLoweredSRAL
+	OpVAXROTL
+	OpVAXROTLconst
+	OpVAXEXTZV
+	OpVAXEXTV
+	OpVAXLoweredZeromask
+	OpVAXFFSL
+	OpVAXSETL
+	OpVAXSETW
+	OpVAXSETB
+	OpVAXSETBITL
+	OpVAXSETLconst
+	OpVAXSETWconst
+	OpVAXSETBconst
+	OpVAXSETBITLconst
+	OpVAXCMPL
+	OpVAXCMPW
+	OpVAXCMPB
+	OpVAXBITL
+	OpVAXCMPLconst
+	OpVAXCMPWconst
+	OpVAXCMPBconst
+	OpVAXBITLconst
+	OpVAXMOVBLSX
+	OpVAXMOVBLZX
+	OpVAXMOVWLSX
+	OpVAXMOVWLZX
+	OpVAXMOVLconst
+	OpVAXMOVAB
+	OpVAXMOVABidx
+	OpVAXMOVAWidx
+	OpVAXMOVALidx
+	OpVAXMOVAQidx
+	OpVAXMOVBload
+	OpVAXMOVBLSXload
+	OpVAXMOVWload
+	OpVAXMOVWLSXload
+	OpVAXMOVLload
+	OpVAXMOVBloadidx
+	OpVAXMOVWloadidx
+	OpVAXMOVLloadidx
+	OpVAXMOVBstore
+	OpVAXMOVWstore
+	OpVAXMOVLstore
+	OpVAXMOVBstoreidx
+	OpVAXMOVWstoreidx
+	OpVAXMOVLstoreidx
+	OpVAXMOVBstoreconst
+	OpVAXMOVWstoreconst
+	OpVAXMOVLstoreconst
+	OpVAXZeroQ
+	OpVAXMoveQ
+	OpVAXZeroC
+	OpVAXMoveC
+	OpVAXZeroLoop
+	OpVAXMoveLoop
+	OpVAXCALLstatic
+	OpVAXCALLtail
+	OpVAXCALLtailinter
+	OpVAXCALLclosure
+	OpVAXCALLinter
+	OpVAXLoweredNilCheck
+	OpVAXLoweredGetClosurePtr
+	OpVAXLoweredGetCallerPC
+	OpVAXLoweredGetCallerSP
+	OpVAXLoweredWB
+	OpVAXLoweredPanicBoundsRR
+	OpVAXLoweredPanicBoundsRC
+	OpVAXLoweredPanicBoundsCR
+	OpVAXLoweredPanicBoundsCC
+	OpVAXLoweredPanicExtendRR
+	OpVAXLoweredPanicExtendRC
 
 	OpWasmLoweredStaticCall
 	OpWasmLoweredTailCall
@@ -101010,6 +101129,1630 @@ var opcodeTable = [...]opInfo{
 	},
 
 	{
+		name:         "ADDL",
+		argLen:       2,
+		commutative:  true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AADDL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "ADDLconst",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SUBL",
+		argLen:       2,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ASUBL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "RSBLconst",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ASUBL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "MULL",
+		argLen:       2,
+		commutative:  true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AMULL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "MULLconst",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AMULL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "NEGL",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AMNEGL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "ADDLcarry",
+		argLen:       2,
+		commutative:  true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AADDL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{1, regMask{v1: 0, v2: 0}},
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "ADDLconstcarry",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AADDL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{1, regMask{v1: 0, v2: 0}},
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "ADWC",
+		argLen:       3,
+		commutative:  true,
+		resultInArg0: true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AADWC,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "ADWCconst",
+		auxType:      auxInt32,
+		argLen:       2,
+		resultInArg0: true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AADWC,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "ADWCcarry",
+		argLen:       3,
+		commutative:  true,
+		resultInArg0: true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AADWC,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{1, regMask{v1: 0, v2: 0}},
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SUBLcarry",
+		argLen:       2,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ASUBL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{1, regMask{v1: 0, v2: 0}},
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SUBLconstcarry",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ASUBL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{1, regMask{v1: 0, v2: 0}},
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SBWC",
+		argLen:       3,
+		resultInArg0: true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ASBWC,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SBWCconst",
+		auxType:      auxInt32,
+		argLen:       2,
+		resultInArg0: true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ASBWC,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "EMUL",
+		argLen:       2,
+		commutative:  true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AEMUL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14332, v2: 0}}, // R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14332, v2: 0}}, // R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 2, v2: 0}}, // R1
+				{1, regMask{v1: 1, v2: 0}}, // R0
+			},
+		},
+	},
+	{
+		name:         "EMULU",
+		argLen:       2,
+		commutative:  true,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AEMUL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14332, v2: 0}}, // R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14332, v2: 0}}, // R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 2, v2: 0}}, // R1
+				{1, regMask{v1: 1, v2: 0}}, // R0
+			},
+		},
+	},
+	{
+		name:         "DIVL",
+		argLen:       2,
+		clobberFlags: true,
+		asm:          vax.ADIVL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "MODL",
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "DIVMODLU",
+		argLen:       2,
+		clobberFlags: true,
+		asm:          vax.AEDIV,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 1, v2: 0}},     // R0
+				{1, regMask{v1: 14332, v2: 0}}, // R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 1, v2: 0}}, // R0
+				{1, regMask{v1: 2, v2: 0}}, // R1
+			},
+		},
+	},
+	{
+		name:        "ANDL",
+		argLen:      2,
+		commutative: true,
+		earlyOk:     true,
+		asm:         vax.ABICL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "ANDLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.ABICL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "BICL",
+		argLen:  2,
+		earlyOk: true,
+		asm:     vax.ABICL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:        "ORL",
+		argLen:      2,
+		commutative: true,
+		earlyOk:     true,
+		asm:         vax.ABISL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "ORLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.ABISL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:        "XORL",
+		argLen:      2,
+		commutative: true,
+		earlyOk:     true,
+		asm:         vax.AXORL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "XORLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AXORL3,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "NOTL",
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AMCOML,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SLLL",
+		argLen:       2,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AASHL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SLLLconst",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AASHL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SRLL",
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.AEXTZV,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "SRLLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AEXTZV,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SRAL",
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.AASHL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "SRALconst",
+		auxType:      auxInt32,
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AASHL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "LoweredSLLL",
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "LoweredSRLL",
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "LoweredSRAL",
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "ROTL",
+		argLen:  2,
+		earlyOk: true,
+		asm:     vax.AROTL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "ROTLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AROTL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "EXTZV",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AEXTZV,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "EXTV",
+		auxType: auxInt32,
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AEXTV,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "LoweredZeromask",
+		argLen:          1,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "FFSL",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.AFFS,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETL",
+		auxType:         auxInt64,
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ACMPL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETW",
+		auxType:         auxInt64,
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ACMPW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETB",
+		auxType:         auxInt64,
+		argLen:          2,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ACMPB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETBITL",
+		auxType:         auxInt64,
+		argLen:          2,
+		commutative:     true,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ABITL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETLconst",
+		auxType:         auxInt64,
+		argLen:          1,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ACMPL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETWconst",
+		auxType:         auxInt64,
+		argLen:          1,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ACMPW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETBconst",
+		auxType:         auxInt64,
+		argLen:          1,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ACMPB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:            "SETBITLconst",
+		auxType:         auxInt64,
+		argLen:          1,
+		resultNotInArgs: true,
+		clobberFlags:    true,
+		earlyOk:         true,
+		asm:             vax.ABITL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:   "CMPL",
+		argLen: 2,
+		asm:    vax.ACMPL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:   "CMPW",
+		argLen: 2,
+		asm:    vax.ACMPW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:   "CMPB",
+		argLen: 2,
+		asm:    vax.ACMPB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:        "BITL",
+		argLen:      2,
+		commutative: true,
+		asm:         vax.ABITL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:    "CMPLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		asm:     vax.ACMPL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:    "CMPWconst",
+		auxType: auxInt32,
+		argLen:  1,
+		asm:     vax.ACMPW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:    "CMPBconst",
+		auxType: auxInt32,
+		argLen:  1,
+		asm:     vax.ACMPB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:    "BITLconst",
+		auxType: auxInt32,
+		argLen:  1,
+		asm:     vax.ABITL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:         "MOVBLSX",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ACVTBL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "MOVBLZX",
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AMOVZBL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "MOVWLSX",
+		argLen:       1,
+		clobberFlags: true,
+		earlyOk:      true,
+		asm:          vax.ACVTWL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "MOVWLZX",
+		argLen:  1,
+		earlyOk: true,
+		asm:     vax.AMOVZWL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:              "MOVLconst",
+		auxType:           auxInt32,
+		argLen:            0,
+		rematerializeable: true,
+		earlyOk:           true,
+		asm:               vax.AMOVL,
+		reg: regInfo{
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:              "MOVAB",
+		auxType:           auxSymOff,
+		argLen:            1,
+		rematerializeable: true,
+		earlyOk:           true,
+		symEffect:         SymAddr,
+		asm:               vax.AMOVAB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:      "MOVABidx",
+		auxType:   auxSymOff,
+		argLen:    2,
+		earlyOk:   true,
+		symEffect: SymAddr,
+		asm:       vax.AMOVAB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:      "MOVAWidx",
+		auxType:   auxSymOff,
+		argLen:    2,
+		earlyOk:   true,
+		symEffect: SymAddr,
+		asm:       vax.AMOVAW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:      "MOVALidx",
+		auxType:   auxSymOff,
+		argLen:    2,
+		earlyOk:   true,
+		symEffect: SymAddr,
+		asm:       vax.AMOVAL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:      "MOVAQidx",
+		auxType:   auxSymOff,
+		argLen:    2,
+		earlyOk:   true,
+		symEffect: SymAddr,
+		asm:       vax.AMOVAQ,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:           "MOVBload",
+		auxType:        auxSymOff,
+		argLen:         2,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymRead,
+		asm:            vax.AMOVZBL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:           "MOVBLSXload",
+		auxType:        auxSymOff,
+		argLen:         2,
+		clobberFlags:   true,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymRead,
+		asm:            vax.ACVTBL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:           "MOVWload",
+		auxType:        auxSymOff,
+		argLen:         2,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymRead,
+		asm:            vax.AMOVZWL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:           "MOVWLSXload",
+		auxType:        auxSymOff,
+		argLen:         2,
+		clobberFlags:   true,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymRead,
+		asm:            vax.ACVTWL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:           "MOVLload",
+		auxType:        auxSymOff,
+		argLen:         2,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymRead,
+		asm:            vax.AMOVL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "MOVBloadidx",
+		auxType:      auxSymOff,
+		argLen:       3,
+		addrSinkArg0: true,
+		symEffect:    SymRead,
+		asm:          vax.AMOVZBL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "MOVWloadidx",
+		auxType:      auxSymOff,
+		argLen:       3,
+		addrSinkArg0: true,
+		symEffect:    SymRead,
+		asm:          vax.AMOVZWL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "MOVLloadidx",
+		auxType:      auxSymOff,
+		argLen:       3,
+		addrSinkArg0: true,
+		symEffect:    SymRead,
+		asm:          vax.AMOVL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:           "MOVBstore",
+		auxType:        auxSymOff,
+		argLen:         3,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymWrite,
+		asm:            vax.AMOVB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:           "MOVWstore",
+		auxType:        auxSymOff,
+		argLen:         3,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymWrite,
+		asm:            vax.AMOVW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:           "MOVLstore",
+		auxType:        auxSymOff,
+		argLen:         3,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymWrite,
+		asm:            vax.AMOVL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:         "MOVBstoreidx",
+		auxType:      auxSymOff,
+		argLen:       4,
+		addrSinkArg0: true,
+		symEffect:    SymWrite,
+		asm:          vax.AMOVB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{2, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:         "MOVWstoreidx",
+		auxType:      auxSymOff,
+		argLen:       4,
+		addrSinkArg0: true,
+		symEffect:    SymWrite,
+		asm:          vax.AMOVW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{2, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:         "MOVLstoreidx",
+		auxType:      auxSymOff,
+		argLen:       4,
+		addrSinkArg0: true,
+		symEffect:    SymWrite,
+		asm:          vax.AMOVL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+				{2, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:           "MOVBstoreconst",
+		auxType:        auxSymValAndOff,
+		argLen:         2,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymWrite,
+		asm:            vax.AMOVB,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:           "MOVWstoreconst",
+		auxType:        auxSymValAndOff,
+		argLen:         2,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymWrite,
+		asm:            vax.AMOVW,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:           "MOVLstoreconst",
+		auxType:        auxSymValAndOff,
+		argLen:         2,
+		faultOnNilArg0: true,
+		addrSinkArg0:   true,
+		symEffect:      SymWrite,
+		asm:            vax.AMOVL,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 65535, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP SB
+			},
+		},
+	},
+	{
+		name:           "ZeroQ",
+		auxType:        auxInt64,
+		argLen:         2,
+		faultOnNilArg0: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:           "MoveQ",
+		auxType:        auxInt64,
+		argLen:         3,
+		faultOnNilArg0: true,
+		faultOnNilArg1: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+				{1, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:           "ZeroC",
+		auxType:        auxInt64,
+		argLen:         2,
+		clobberFlags:   true,
+		faultOnNilArg0: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			clobbers: regMask{v1: 63, v2: 0}, // R0 R1 R2 R3 R4 R5
+		},
+	},
+	{
+		name:           "MoveC",
+		auxType:        auxInt64,
+		argLen:         3,
+		clobberFlags:   true,
+		faultOnNilArg0: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			clobbers: regMask{v1: 63, v2: 0}, // R0 R1 R2 R3 R4 R5
+		},
+	},
+	{
+		name:           "ZeroLoop",
+		auxType:        auxInt64,
+		argLen:         2,
+		clobberFlags:   true,
+		faultOnNilArg0: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			clobbers: regMask{v1: 127, v2: 0}, // R0 R1 R2 R3 R4 R5 R6
+		},
+	},
+	{
+		name:           "MoveLoop",
+		auxType:        auxInt64,
+		argLen:         3,
+		clobberFlags:   true,
+		faultOnNilArg0: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			clobbers: regMask{v1: 127, v2: 0}, // R0 R1 R2 R3 R4 R5 R6
+		},
+	},
+	{
+		name:         "CALLstatic",
+		auxType:      auxCallOff,
+		argLen:       1,
+		clobberFlags: true,
+		call:         true,
+		reg: regInfo{
+			clobbers: regMask{v1: 16383, v2: 0}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+		},
+	},
+	{
+		name:         "CALLtail",
+		auxType:      auxCallOff,
+		argLen:       1,
+		clobberFlags: true,
+		call:         true,
+		tailCall:     true,
+		reg: regInfo{
+			clobbers: regMask{v1: 16383, v2: 0}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+		},
+	},
+	{
+		name:         "CALLtailinter",
+		auxType:      auxCallOff,
+		argLen:       2,
+		clobberFlags: true,
+		call:         true,
+		tailCall:     true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			clobbers: regMask{v1: 16383, v2: 0}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+		},
+	},
+	{
+		name:         "CALLclosure",
+		auxType:      auxCallOff,
+		argLen:       3,
+		clobberFlags: true,
+		call:         true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{1, regMask{v1: 1024, v2: 0}},  // R10
+				{0, regMask{v1: 16383, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+			},
+			clobbers: regMask{v1: 16383, v2: 0}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+		},
+	},
+	{
+		name:         "CALLinter",
+		auxType:      auxCallOff,
+		argLen:       2,
+		clobberFlags: true,
+		call:         true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+			clobbers: regMask{v1: 16383, v2: 0}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13
+		},
+	},
+	{
+		name:           "LoweredNilCheck",
+		argLen:         2,
+		clobberFlags:   true,
+		nilCheck:       true,
+		faultOnNilArg0: true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 32767, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 g R12 R13 SP
+			},
+		},
+	},
+	{
+		name:      "LoweredGetClosurePtr",
+		argLen:    0,
+		zeroWidth: true,
+		reg: regInfo{
+			outputs: []outputInfo{
+				{0, regMask{v1: 1024, v2: 0}}, // R10
+			},
+		},
+	},
+	{
+		name:              "LoweredGetCallerPC",
+		argLen:            0,
+		rematerializeable: true,
+		reg: regInfo{
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:              "LoweredGetCallerSP",
+		argLen:            1,
+		rematerializeable: true,
+		reg: regInfo{
+			outputs: []outputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:         "LoweredWB",
+		auxType:      auxInt64,
+		argLen:       1,
+		clobberFlags: true,
+		reg: regInfo{
+			outputs: []outputInfo{
+				{0, regMask{v1: 512, v2: 0}}, // R9
+			},
+		},
+	},
+	{
+		name:    "LoweredPanicBoundsRR",
+		auxType: auxInt64,
+		argLen:  3,
+		call:    true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+				{1, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "LoweredPanicBoundsRC",
+		auxType: auxPanicBoundsC,
+		argLen:  2,
+		call:    true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "LoweredPanicBoundsCR",
+		auxType: auxPanicBoundsC,
+		argLen:  2,
+		call:    true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "LoweredPanicBoundsCC",
+		auxType: auxPanicBoundsCC,
+		argLen:  1,
+		call:    true,
+		reg:     regInfo{},
+	},
+	{
+		name:    "LoweredPanicExtendRR",
+		auxType: auxInt64,
+		argLen:  4,
+		call:    true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 15, v2: 0}},    // R0 R1 R2 R3
+				{1, regMask{v1: 15, v2: 0}},    // R0 R1 R2 R3
+				{2, regMask{v1: 14335, v2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R12 R13
+			},
+		},
+	},
+	{
+		name:    "LoweredPanicExtendRC",
+		auxType: auxPanicBoundsC,
+		argLen:  3,
+		call:    true,
+		reg: regInfo{
+			inputs: []inputInfo{
+				{0, regMask{v1: 15, v2: 0}}, // R0 R1 R2 R3
+				{1, regMask{v1: 15, v2: 0}}, // R0 R1 R2 R3
+			},
+		},
+	},
+
+	{
 		name:    "LoweredStaticCall",
 		auxType: auxCallOff,
 		argLen:  1,
@@ -116834,6 +118577,31 @@ var fpRegMaskS390X = regMask{v1: 4294901760, v2: 0}
 var specialRegMaskS390X = regMask{v1: 0, v2: 0}
 var framepointerRegS390X = int8(-1)
 var linkRegS390X = int8(14)
+var registersVAX = [...]Register{
+	{0, vax.REG_R0, "R0"},
+	{1, vax.REG_R1, "R1"},
+	{2, vax.REG_R2, "R2"},
+	{3, vax.REG_R3, "R3"},
+	{4, vax.REG_R4, "R4"},
+	{5, vax.REG_R5, "R5"},
+	{6, vax.REG_R6, "R6"},
+	{7, vax.REG_R7, "R7"},
+	{8, vax.REG_R8, "R8"},
+	{9, vax.REG_R9, "R9"},
+	{10, vax.REG_R10, "R10"},
+	{11, vax.REGG, "g"},
+	{12, vax.REG_R12, "R12"},
+	{13, vax.REG_R13, "R13"},
+	{14, vax.REGSP, "SP"},
+	{15, 0, "SB"},
+}
+var paramIntRegVAX = []int8(nil)
+var paramFloatRegVAX = []int8(nil)
+var gpRegMaskVAX = regMask{v1: 14335, v2: 0}
+var fpRegMaskVAX = regMask{v1: 0, v2: 0}
+var specialRegMaskVAX = regMask{v1: 0, v2: 0}
+var framepointerRegVAX = int8(-1)
+var linkRegVAX = int8(-1)
 var registersWasm = [...]Register{
 	{0, wasm.REG_R0, "R0"},
 	{1, wasm.REG_R1, "R1"},

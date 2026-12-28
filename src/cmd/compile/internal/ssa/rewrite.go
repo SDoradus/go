@@ -1520,6 +1520,13 @@ func isInlinableMemmove(dst, src *Value, sz int64, c *Config) bool {
 		return sz <= 8 || disjoint(dst, sz, src, sz)
 	case "arm", "mips", "mips64", "mipsle", "mips64le":
 		return sz <= 4
+	case "vax":
+		// These are one instruction, which reads everything before it writes,
+		// or in the case of MOVC3 allows for overlap.
+		if sz == 1 || sz == 2 || sz == 4 || sz == 8 || sz > vaxMoveQMax && sz <= vaxMoveCMax {
+			return true
+		}
+		return sz <= vaxMoveQMax && disjoint(dst, sz, src, sz)
 	}
 	return false
 }
@@ -2500,7 +2507,7 @@ func canRotate(c *Config, bits int64) bool {
 	switch c.arch {
 	case "386", "amd64", "arm64", "loong64", "riscv64":
 		return true
-	case "arm", "s390x", "ppc64", "ppc64le", "wasm":
+	case "arm", "s390x", "ppc64", "ppc64le", "vax", "wasm":
 		return bits >= 32
 	default:
 		return false
