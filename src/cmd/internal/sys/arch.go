@@ -23,6 +23,7 @@ const (
 	PPC64   = goarch.PPC64
 	RISCV64 = goarch.RISCV64
 	S390X   = goarch.S390X
+	VAX     = goarch.VAX
 	Wasm    = goarch.WASM
 )
 
@@ -256,6 +257,19 @@ var ArchS390X = &Arch{
 	FixedFrameSize: 8, // LR
 }
 
+var ArchVAX = &Arch{
+	Name:           "vax",
+	Family:         VAX,
+	ByteOrder:      binary.LittleEndian,
+	PtrSize:        4,
+	RegSize:        4,
+	MinLC:          1,
+	Alignment:      1,
+	CanMergeLoads:  true,
+	HasLR:          false,
+	FixedFrameSize: 0,
+}
+
 var ArchWasm = &Arch{
 	Name:           "wasm",
 	Family:         Wasm,
@@ -283,5 +297,6 @@ var Archs = [...]*Arch{
 	ArchPPC64LE,
 	ArchRISCV64,
 	ArchS390X,
+	ArchVAX,
 	ArchWasm,
 }

@@ -83,6 +83,7 @@ var okgoarch = []string{
 	"riscv64",
 	"s390x",
 	"sparc64",
+	"vax",
 	"wasm",
 }
 
@@ -1806,6 +1807,7 @@ var cgoEnabled = map[string]bool{
 	"linux/riscv64":   true,
 	"linux/s390x":     true,
 	"linux/sparc64":   true,
+	"linux/vax":       false,
 	"android/386":     true,
 	"android/amd64":   true,
 	"android/arm":     true,

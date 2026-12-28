@@ -79,5 +79,6 @@ var KnownArch = map[string]bool{
 	"s390x":       true,
 	"sparc":       true,
 	"sparc64":     true,
+	"vax":         true,
 	"wasm":        true,
 }

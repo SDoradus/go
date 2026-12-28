@@ -243,6 +243,7 @@ var gcArchSizes = map[string]*gcSizes{
 	"riscv64":  {8, 8},
 	"s390x":    {8, 8},
 	"sparc64":  {8, 8},
+	"vax":      {4, 4},
 	"wasm":     {8, 8},
 	// When adding more architectures here,
 	// update the doc string of SizesFor below.

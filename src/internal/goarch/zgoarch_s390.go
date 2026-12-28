@@ -29,4 +29,5 @@ const IsS390 = 1
 const IsS390x = 0
 const IsSparc = 0
 const IsSparc64 = 0
+const IsVax = 0
 const IsWasm = 0

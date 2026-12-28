@@ -202,6 +202,11 @@ func bootstrapBuildTools() {
 					return nil
 				}
 			}
+			if gohostarch != "vax" && (strings.HasSuffix(name, "_vax.go") || strings.HasSuffix(name, "_vax.s")) {
+				// The bootstrap toolchain need not know this GOARCH,
+				// and then does not leave these files out.
+				return nil
+			}
 			for _, suf := range ignoreSuffixes {
 				if strings.HasSuffix(name, suf) {
 					return nil
