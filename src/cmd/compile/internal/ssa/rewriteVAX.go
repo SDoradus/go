@@ -3649,7 +3649,7 @@ func rewriteValueVAX_OpVAXANDL(v *Value) bool {
 	typ := &b.Func.Config.Types
 	// match: (ANDL (SETLconst [a] x) (SETLconst [d] y))
 	// cond: a == vaxCC(vaxEQ, 0) && d == a
-	// result: (SETLconst [a] (ORL <x.Type> x y))
+	// result: (SETLconst [a] (ORL <typ.UInt32> x y))
 	for {
 		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
 			if v_0.Op != OpVAXSETLconst {
@@ -3667,7 +3667,7 @@ func rewriteValueVAX_OpVAXANDL(v *Value) bool {
 			}
 			v.reset(OpVAXSETLconst)
 			v.AuxInt = int64ToAuxInt(a)
-			v0 := b.NewValue0(v.Pos, OpVAXORL, x.Type)
+			v0 := b.NewValue0(v.Pos, OpVAXORL, typ.UInt32)
 			v0.AddArg2(x, y)
 			v.AddArg(v0)
 			return true
@@ -6821,7 +6821,7 @@ func rewriteValueVAX_OpVAXORL(v *Value) bool {
 	typ := &b.Func.Config.Types
 	// match: (ORL (SETLconst [a] x) (SETLconst [d] y))
 	// cond: a == vaxCC(vaxNE, 0) && d == a
-	// result: (SETLconst [a] (ORL <x.Type> x y))
+	// result: (SETLconst [a] (ORL <typ.UInt32> x y))
 	for {
 		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
 			if v_0.Op != OpVAXSETLconst {
@@ -6839,7 +6839,7 @@ func rewriteValueVAX_OpVAXORL(v *Value) bool {
 			}
 			v.reset(OpVAXSETLconst)
 			v.AuxInt = int64ToAuxInt(a)
-			v0 := b.NewValue0(v.Pos, OpVAXORL, x.Type)
+			v0 := b.NewValue0(v.Pos, OpVAXORL, typ.UInt32)
 			v0.AddArg2(x, y)
 			v.AddArg(v0)
 			return true

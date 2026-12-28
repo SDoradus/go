@@ -303,9 +303,10 @@
 (BR [cc] (CMPLconst [0] z:(ANDL x y)) yes no) && z.Uses == 1 && vaxCondSigned(cc) => (BR [cc] (BITL x y) yes no)
 (BR [cc] (CMPLconst [0] z:(ANDLconst [m] x)) yes no) && z.Uses == 1 && vaxCondSigned(cc) => (BR [cc] (BITLconst [m] x) yes no)
 
-// Patterns made by dec64
-(ANDL (SETLconst [a] x) (SETLconst [d] y)) && a == vaxCC(vaxEQ, 0) && d == a => (SETLconst [a] (ORL <x.Type> x y))
-(ORL  (SETLconst [a] x) (SETLconst [d] y)) && a == vaxCC(vaxNE, 0) && d == a => (SETLconst [a] (ORL <x.Type> x y))
+// Patterns made by dec64, and comparisons of pointers with nil. The type of the ORL must
+// not be a pointer: if it is spilled, the garbage collector follows it.
+(ANDL (SETLconst [a] x) (SETLconst [d] y)) && a == vaxCC(vaxEQ, 0) && d == a => (SETLconst [a] (ORL <typ.UInt32> x y))
+(ORL  (SETLconst [a] x) (SETLconst [d] y)) && a == vaxCC(vaxNE, 0) && d == a => (SETLconst [a] (ORL <typ.UInt32> x y))
 (ANDL (SETL [a] x y) (SETL [d] w z)) && a == vaxEQ && d == vaxEQ => (SETLconst [vaxCC(vaxEQ, 0)] (ORL <typ.UInt32> (XORL <typ.UInt32> x y) (XORL <typ.UInt32> w z)))
 (ORL  (SETL [a] x y) (SETL [d] w z)) && a == vaxNE && d == vaxNE => (SETLconst [vaxCC(vaxNE, 0)] (ORL <typ.UInt32> (XORL <typ.UInt32> x y) (XORL <typ.UInt32> w z)))
 (LoweredZeromask (MOVLconst [c])) && c == 0 => (MOVLconst [0])
