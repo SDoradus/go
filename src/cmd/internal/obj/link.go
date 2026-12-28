@@ -821,6 +821,9 @@ type InlMark struct {
 // "unwinding" the inlining global frame id. Usually it should be
 // instruction with a file:line at the callsite, and occur
 // just before the body of the inlined function.
+// Prog returns the instruction whose address stands for the call.
+func (m InlMark) Prog() *Prog { return m.p }
+
 func (fi *FuncInfo) AddInlMark(p *Prog, id int32) {
 	fi.InlMarks = append(fi.InlMarks, InlMark{p: p, id: id})
 }

@@ -155,6 +155,11 @@ func pairMoves(cursym *obj.LSym) {
 			target[p] = true
 		}
 	}
+	// The address of such an instruction stands for the call of an inlined
+	// function, so it must not become empty.
+	for _, m := range cursym.Func().InlMarks {
+		target[m.Prog()] = true
+	}
 
 	// next reports whether b is the longword after a.
 	next := func(a, b *obj.Addr) bool {
