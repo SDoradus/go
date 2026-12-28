@@ -1,0 +1,9 @@
+# The newest version of each module that the files in this directory were
+# checked with. The go command refuses a newer one for linux/vax. Before you
+# raise a version, compare the module's files for other 32-bit architectures
+# between the two versions, and update the files here.
+golang.org/x/sys v0.51.0
+golang.org/x/net v0.65.0
+go.etcd.io/bbolt v1.5.0
+github.com/cilium/ebpf v0.22.0
+github.com/creack/pty v1.1.25-0.20260601142114-9246436fffe8

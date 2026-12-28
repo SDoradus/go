@@ -1,0 +1,134 @@
+# For linux/vax, packages in GOROOT/lib/vax take the place of the ones of other
+# modules, but only up to the versions in GOROOT/lib/vax/modules.txt.
+
+env GOOS=linux
+env GOARCH=vax
+env CGO_ENABLED=0
+
+# An older version: the package in GOROOT, and files added to another package.
+go list -f '{{.Dir}}' golang.org/x/sys/unix
+stdout lib[/\\]vax[/\\]golang.org[/\\]x[/\\]sys[/\\]unix
+go list -f '{{.Dir}} {{.GoFiles}}' go.etcd.io/bbolt/internal/common
+stdout 'src[/\\]vendor[/\\]go.etcd.io[/\\]bbolt[/\\]internal[/\\]common \[bolt_vax.go common.go\]'
+
+# A package that lib/vax does not have stays where it is.
+go list -f '{{.Dir}}' golang.org/x/sys/other
+stdout 'src[/\\]vendor[/\\]golang.org[/\\]x[/\\]sys[/\\]other'
+
+# Another architecture uses the vendor directory.
+env GOARCH=386
+go list -f '{{.Dir}}' golang.org/x/sys/unix
+stdout 'src[/\\]vendor[/\\]golang.org[/\\]x[/\\]sys[/\\]unix'
+go list -f '{{.GoFiles}}' go.etcd.io/bbolt/internal/common
+stdout '^\[common.go\]$'
+env GOARCH=vax
+
+# A newer version is an error.
+cp go.mod.new go.mod
+cp modules.new vendor/modules.txt
+! go build .
+stderr 'golang.org/x/sys v0.999.0 is not known to work on linux/vax: GOROOT/lib/vax has files for versions up to v'
+! go build ./bolt
+stderr 'go.etcd.io/bbolt v1.999.0 is not known to work on linux/vax'
+env GOARCH=386
+go build .
+env GOARCH=vax
+
+# So is a fork.
+cp go.mod.fork go.mod
+cp modules.fork vendor/modules.txt
+! go build .
+stderr 'golang.org/x/sys is replaced by example.com/sys, and GOROOT/lib/vax has files for golang.org/x/sys only'
+
+# A module in a local directory is left alone.
+cp go.mod.local go.mod
+go list -mod=mod -f '{{.Dir}}' golang.org/x/sys/unix
+stdout 'src[/\\]local[/\\]unix'
+
+-- go.mod --
+module m
+
+go 1.27
+
+require (
+	go.etcd.io/bbolt v1.4.3
+	golang.org/x/sys v0.40.0
+)
+-- go.mod.new --
+module m
+
+go 1.27
+
+require (
+	go.etcd.io/bbolt v1.999.0
+	golang.org/x/sys v0.999.0
+)
+-- go.mod.fork --
+module m
+
+go 1.27
+
+require (
+	go.etcd.io/bbolt v1.4.3
+	golang.org/x/sys v0.40.0
+)
+
+replace golang.org/x/sys => example.com/sys v0.40.0
+-- go.mod.local --
+module m
+
+go 1.27
+
+require golang.org/x/sys v0.40.0
+
+replace golang.org/x/sys => ./local
+-- main.go --
+package main
+
+import (
+	_ "golang.org/x/sys/other"
+	_ "golang.org/x/sys/unix"
+)
+
+func main() {}
+-- bolt/bolt.go --
+package bolt
+
+import _ "go.etcd.io/bbolt/internal/common"
+-- vendor/modules.txt --
+# go.etcd.io/bbolt v1.4.3
+## explicit; go 1.23
+go.etcd.io/bbolt/internal/common
+# golang.org/x/sys v0.40.0
+## explicit; go 1.24
+golang.org/x/sys/other
+golang.org/x/sys/unix
+-- modules.new --
+# go.etcd.io/bbolt v1.999.0
+## explicit; go 1.23
+go.etcd.io/bbolt/internal/common
+# golang.org/x/sys v0.999.0
+## explicit; go 1.24
+golang.org/x/sys/other
+golang.org/x/sys/unix
+-- modules.fork --
+# go.etcd.io/bbolt v1.4.3
+## explicit; go 1.23
+go.etcd.io/bbolt/internal/common
+# golang.org/x/sys v0.40.0 => example.com/sys v0.40.0
+## explicit; go 1.24
+golang.org/x/sys/other
+golang.org/x/sys/unix
+# golang.org/x/sys => example.com/sys v0.40.0
+-- vendor/go.etcd.io/bbolt/internal/common/common.go --
+package common
+-- vendor/golang.org/x/sys/unix/unix.go --
+package unix
+-- vendor/golang.org/x/sys/other/other.go --
+package other
+-- local/go.mod --
+module golang.org/x/sys
+
+go 1.24
+-- local/unix/unix.go --
+package unix
