@@ -365,6 +365,10 @@ func (a *assembler) jump(p *obj.Prog) {
 	op := int64(opJMP)
 	if p.As == obj.ACALL {
 		op = opJSB
+		if o := p.To; o.Sym == nil || o.Type == obj.TYPE_INDIR || o.Name != obj.NAME_EXTERN && o.Name != obj.NAME_STATIC {
+			// Tell the linker, which counts the stack that nosplit functions use.
+			a.rels = append(a.rels, obj.Reloc{Type: objabi.R_CALLIND, Off: int32(len(a.buf))})
+		}
 	}
 	a.put1(op)
 	switch o := p.To; o.Type {
