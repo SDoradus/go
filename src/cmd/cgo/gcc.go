@@ -671,6 +671,10 @@ type debug struct {
 func (p *Package) recordTypes(f *File, data *debug, conv *typeConv) {
 	names, types, ints, floats, strs := data.names, data.types, data.ints, data.floats, data.strs
 
+	// Most C compilers for the VAX use the processor's own floating point
+	// formats. The element after those of names is 1, see loadDWARF.
+	conv.notIEEE = goarch == "vax" && len(floats) > len(names) && floats[len(names)] != 1
+
 	// Record types and typedef information.
 	for i, n := range names {
 		if strings.HasSuffix(n.Go, "GetTypeID") && types[i].String() == "func() CFTypeID" {
@@ -2326,6 +2330,9 @@ type typeConv struct {
 
 	ptrSize int64
 	intSize int64
+
+	// The C compiler's float and double are not IEEE numbers. (VAX only)
+	notIEEE bool
 }
 
 var tagGen int
@@ -2582,6 +2589,9 @@ func (c *typeConv) loadType(dtype dwarf.Type, pos token.Pos, parent string) *Typ
 		}
 
 	case *dwarf.FloatType:
+		if c.notIEEE {
+			error_(pos, "%s: the C compiler does not use IEEE floating point numbers, Go does", dtype)
+		}
 		switch t.Size {
 		default:
 			fatalf("%s: unexpected: %d-byte float type - %s", lineno(pos), t.Size, dtype)
@@ -2595,6 +2605,9 @@ func (c *typeConv) loadType(dtype dwarf.Type, pos token.Pos, parent string) *Typ
 		}
 
 	case *dwarf.ComplexType:
+		if c.notIEEE {
+			error_(pos, "%s: the C compiler does not use IEEE floating point numbers, Go does", dtype)
+		}
 		switch t.Size {
 		default:
 			fatalf("%s: unexpected: %d-byte complex type - %s", lineno(pos), t.Size, dtype)
