@@ -1,6 +1,6 @@
 // run
 
-//go:build (linux || darwin) && !(386 || arm || mips || mipsle)
+//go:build (linux || darwin) && !(386 || arm || mips || mipsle || vax)
 
 // Copyright 2026 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style

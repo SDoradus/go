@@ -1,4 +1,4 @@
-//go:build !(386 || arm || mips || mipsle)
+//go:build !(386 || arm || mips || mipsle || vax)
 
 // errorcheck -0 -m -l
 

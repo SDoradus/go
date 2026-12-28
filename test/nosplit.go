@@ -165,7 +165,7 @@ start 108 nosplit call f; f 0 nosplit; REJECT ppc64 ppc64le
 start 112 nosplit call f; f 0 nosplit; REJECT ppc64 ppc64le amd64 arm64
 start 116 nosplit call f; f 0 nosplit; REJECT ppc64 ppc64le amd64
 start 120 nosplit call f; f 0 nosplit; REJECT ppc64 ppc64le amd64 arm64
-start 124 nosplit call f; f 0 nosplit; REJECT ppc64 ppc64le amd64 386
+start 124 nosplit call f; f 0 nosplit; REJECT ppc64 ppc64le amd64 386 vax
 start 128 nosplit call f; f 0 nosplit; REJECT
 start 132 nosplit call f; f 0 nosplit; REJECT
 start 136 nosplit call f; f 0 nosplit; REJECT
@@ -180,8 +180,8 @@ start 104 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64 arm64
 start 108 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64
 start 112 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64 arm64
 start 116 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64
-start 120 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64 386 arm64
-start 124 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64 386
+start 120 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64 386 vax arm64
+start 124 nosplit call f; f 0 call f; REJECT ppc64 ppc64le amd64 386 vax
 start 128 nosplit call f; f 0 call f; REJECT
 start 132 nosplit call f; f 0 call f; REJECT
 start 136 nosplit call f; f 0 call f; REJECT
@@ -193,8 +193,8 @@ start 104 nosplit callind; REJECT ppc64 ppc64le amd64 arm64
 start 108 nosplit callind; REJECT ppc64 ppc64le amd64
 start 112 nosplit callind; REJECT ppc64 ppc64le amd64 arm64
 start 116 nosplit callind; REJECT ppc64 ppc64le amd64
-start 120 nosplit callind; REJECT ppc64 ppc64le amd64 386 arm64
-start 124 nosplit callind; REJECT ppc64 ppc64le amd64 386
+start 120 nosplit callind; REJECT ppc64 ppc64le amd64 386 vax arm64
+start 124 nosplit callind; REJECT ppc64 ppc64le amd64 386 vax
 start 128 nosplit callind; REJECT
 start 132 nosplit callind; REJECT
 start 136 nosplit callind; REJECT
@@ -280,7 +280,7 @@ TestCases:
 		var buf bytes.Buffer
 		ptrSize := 4
 		switch goarch {
-		case "mips", "mipsle":
+		case "mips", "mipsle", "vax":
 			fmt.Fprintf(&buf, "#define REGISTER (R0)\n")
 		case "mips64", "mips64le":
 			ptrSize = 8

@@ -284,7 +284,7 @@ func (t test) expectFail() bool {
 	// Note: gccgo supports more 32-bit architectures than this, but
 	// hopefully the 32-bit failures are fixed before this matters.
 	switch goarch {
-	case "386", "arm", "mips", "mipsle":
+	case "386", "arm", "mips", "mipsle", "vax":
 		failureSets = append(failureSets, types2Failures32Bit)
 	}
 

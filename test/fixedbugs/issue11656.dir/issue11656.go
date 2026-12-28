@@ -63,6 +63,8 @@ func f(n int) {
 		ill = append(ill, 0xe3, 0x00, 0x00, 0x00, 0x00, 0x24) // MOVD R0, (R0)
 	case "riscv64":
 		binary.LittleEndian.PutUint32(ill, 0x00003023) // MOV X0, (X0)
+	case "vax":
+		ill = append(ill[:0], 0xd4, 0x9f, 0x00, 0x00, 0x00, 0x00) // CLRL 0
 	default:
 		// Just leave it as 0 and hope for the best.
 	}
