@@ -13,6 +13,7 @@ import (
 	"math/bits"
 	mathrand "math/rand"
 	"reflect"
+	"runtime"
 	"testing"
 	"testing/quick"
 )
@@ -515,6 +516,11 @@ func TestSquareN(t *testing.T) {
 }
 
 func TestFeMul(t *testing.T) {
+	// The assembly for vax carries further, so its limbs can be others for the
+	// same number.
+	same := func(a, b *Element) bool {
+		return *a == *b || runtime.GOARCH == "vax" && a.Equal(b) == 1
+	}
 	asmLikeGeneric := func(a, b Element) bool {
 		a1 := a
 		a2 := a
@@ -524,12 +530,12 @@ func TestFeMul(t *testing.T) {
 		feMulGeneric(&a1, &a1, &b1)
 		feMul(&a2, &a2, &b2)
 
-		if a1 != a2 || b1 != b2 {
+		if !same(&a1, &a2) || b1 != b2 {
 			t.Logf("got: %#v,\nexpected: %#v", a1, a2)
 			t.Logf("got: %#v,\nexpected: %#v", b1, b2)
 		}
 
-		return a1 == a2 && isInBounds(&a2) &&
+		return same(&a1, &a2) && isInBounds(&a2) &&
 			b1 == b2 && isInBounds(&b2)
 	}
 
