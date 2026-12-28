@@ -197,7 +197,7 @@ func fpack32(sign, mant uint32, exp int, trunc uint32) uint32 {
 	return sign | uint32(exp-bias32)<<mantbits32 | mant&(1<<mantbits32-1)
 }
 
-func fadd64(f, g uint64) uint64 {
+func fadd64soft(f, g uint64) uint64 {
 	fs, fm, fe, fi, fn := funpack64(f)
 	gs, gm, ge, gi, gn := funpack64(g)
 
@@ -260,7 +260,7 @@ func fneg64(f uint64) uint64 {
 	return f ^ (1 << (mantbits64 + expbits64))
 }
 
-func fmul64(f, g uint64) uint64 {
+func fmul64soft(f, g uint64) uint64 {
 	fs, fm, fe, fi, fn := funpack64(f)
 	gs, gm, ge, gi, gn := funpack64(g)
 
@@ -290,7 +290,7 @@ func fmul64(f, g uint64) uint64 {
 	return fpack64(fs^gs, mant, fe+ge-1, trunc)
 }
 
-func fdiv64(f, g uint64) uint64 {
+func fdiv64soft(f, g uint64) uint64 {
 	fs, fm, fe, fi, fn := funpack64(f)
 	gs, gm, ge, gi, gn := funpack64(g)
 
@@ -319,7 +319,7 @@ func fdiv64(f, g uint64) uint64 {
 	return fpack64(fs^gs, q, fe-ge-2, r)
 }
 
-func f64to32(f uint64) uint32 {
+func f64to32soft(f uint64) uint32 {
 	fs, fm, fe, fi, fn := funpack64(f)
 	if fn {
 		return nan32
@@ -332,7 +332,7 @@ func f64to32(f uint64) uint32 {
 	return fpack32(fs32, uint32(fm>>d), fe-1, uint32(fm&(1<<d-1)))
 }
 
-func f32to64(f uint32) uint64 {
+func f32to64soft(f uint32) uint64 {
 	const d = mantbits64 - mantbits32
 	fs, fm, fe, fi, fn := funpack32(f)
 	if fn {
@@ -508,86 +508,86 @@ again2:
 	return q1*b + q0, (un21*b + un0 - q0*v) >> s
 }
 
-func fadd32(x, y uint32) uint32 {
+func fadd32soft(x, y uint32) uint32 {
 	return f64to32(fadd64(f32to64(x), f32to64(y)))
 }
 
-func fmul32(x, y uint32) uint32 {
+func fmul32soft(x, y uint32) uint32 {
 	return f64to32(fmul64(f32to64(x), f32to64(y)))
 }
 
-func fdiv32(x, y uint32) uint32 {
+func fdiv32soft(x, y uint32) uint32 {
 	// TODO: are there double-rounding problems here? See issue 48807.
 	return f64to32(fdiv64(f32to64(x), f32to64(y)))
 }
 
-func feq32(x, y uint32) bool {
+func feq32soft(x, y uint32) bool {
 	cmp, nan := fcmp64(f32to64(x), f32to64(y))
 	return cmp == 0 && !nan
 }
 
-func fgt32(x, y uint32) bool {
+func fgt32soft(x, y uint32) bool {
 	cmp, nan := fcmp64(f32to64(x), f32to64(y))
 	return cmp >= 1 && !nan
 }
 
-func fge32(x, y uint32) bool {
+func fge32soft(x, y uint32) bool {
 	cmp, nan := fcmp64(f32to64(x), f32to64(y))
 	return cmp >= 0 && !nan
 }
 
-func feq64(x, y uint64) bool {
+func feq64soft(x, y uint64) bool {
 	cmp, nan := fcmp64(x, y)
 	return cmp == 0 && !nan
 }
 
-func fgt64(x, y uint64) bool {
+func fgt64soft(x, y uint64) bool {
 	cmp, nan := fcmp64(x, y)
 	return cmp >= 1 && !nan
 }
 
-func fge64(x, y uint64) bool {
+func fge64soft(x, y uint64) bool {
 	cmp, nan := fcmp64(x, y)
 	return cmp >= 0 && !nan
 }
 
-func fint32to32(x int32) uint32 {
+func fint32to32soft(x int32) uint32 {
 	return fintto32(int64(x))
 }
 
-func fint32to64(x int32) uint64 {
+func fint32to64soft(x int32) uint64 {
 	return fintto64(int64(x))
 }
 
-func fint64to32(x int64) uint32 {
+func fint64to32soft(x int64) uint32 {
 	return fintto32(x)
 }
 
-func fint64to64(x int64) uint64 {
+func fint64to64soft(x int64) uint64 {
 	return fintto64(x)
 }
 
-func f32toint32(x uint32) int32 {
+func f32toint32soft(x uint32) int32 {
 	val, _ := f64toint(f32to64(x))
 	return int32(val)
 }
 
-func f32toint64(x uint32) int64 {
+func f32toint64soft(x uint32) int64 {
 	val, _ := f64toint(f32to64(x))
 	return val
 }
 
-func f64toint32(x uint64) int32 {
+func f64toint32soft(x uint64) int32 {
 	val, _ := f64toint(x)
 	return int32(val)
 }
 
-func f64toint64(x uint64) int64 {
+func f64toint64soft(x uint64) int64 {
 	val, _ := f64toint(x)
 	return val
 }
 
-func f64touint64(x uint64) uint64 {
+func f64touint64soft(x uint64) uint64 {
 	var m uint64 = 0x43e0000000000000 // float64 1<<63
 	if fgt64(m, x) {
 		return uint64(f64toint64(x))
@@ -597,7 +597,7 @@ func f64touint64(x uint64) uint64 {
 	return z | (1 << 63)
 }
 
-func f32touint64(x uint32) uint64 {
+func f32touint64soft(x uint32) uint64 {
 	var m uint32 = 0x5f000000 // float32 1<<63
 	if fgt32(m, x) {
 		return uint64(f32toint64(x))
@@ -607,7 +607,7 @@ func f32touint64(x uint32) uint64 {
 	return z | (1 << 63)
 }
 
-func fuint64to64(x uint64) uint64 {
+func fuint64to64soft(x uint64) uint64 {
 	if int64(x) >= 0 {
 		return fint64to64(int64(x))
 	}
@@ -619,7 +619,7 @@ func fuint64to64(x uint64) uint64 {
 	return fadd64(r, r)
 }
 
-func fuint64to32(x uint64) uint32 {
+func fuint64to32soft(x uint64) uint32 {
 	if int64(x) >= 0 {
 		return fint64to32(int64(x))
 	}
