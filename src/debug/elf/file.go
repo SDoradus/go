@@ -926,6 +926,9 @@ func (f *File) applyRelocationsVAX(dst []byte, rels []byte) error {
 			continue
 		}
 		sym := &symbols[symNo-1]
+		if !canApplyRelocation(sym) {
+			continue
+		}
 
 		if t == rVAX32 {
 			putUint(f.ByteOrder, dst, uint64(rela.Off), 4, sym.Value, int64(rela.Addend), false)
