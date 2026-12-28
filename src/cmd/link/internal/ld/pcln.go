@@ -168,6 +168,8 @@ func computeDeferReturn(ctxt *Link, deferReturnSym, s loader.Sym) uint32 {
 					}
 				case sys.AMD64:
 					deferreturn--
+				case sys.VAX:
+					deferreturn -= 2 // JSB and the addressing mode
 
 				case sys.ARM, sys.ARM64, sys.Loong64, sys.MIPS, sys.MIPS64, sys.PPC64, sys.RISCV64:
 					// no change
