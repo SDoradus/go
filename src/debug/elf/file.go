@@ -790,6 +790,8 @@ func (f *File) applyRelocations(dst []byte, rels []byte) error {
 		return f.applyRelocationsAMD64(dst, rels)
 	case f.Class == ELFCLASS32 && f.Machine == EM_386:
 		return f.applyRelocations386(dst, rels)
+	case f.Class == ELFCLASS32 && f.Machine == EM_VAX:
+		return f.applyRelocationsVAX(dst, rels)
 	case f.Class == ELFCLASS32 && f.Machine == EM_ARM:
 		return f.applyRelocationsARM(dst, rels)
 	case f.Class == ELFCLASS64 && f.Machine == EM_AARCH64:
@@ -893,6 +895,40 @@ func (f *File) applyRelocations386(dst []byte, rels []byte) error {
 
 		if t == R_386_32 {
 			putUint(f.ByteOrder, dst, uint64(rel.Off), 4, sym.Value, 0, true)
+		}
+	}
+
+	return nil
+}
+
+func (f *File) applyRelocationsVAX(dst []byte, rels []byte) error {
+	// 12 is the size of Rela32.
+	if len(rels)%12 != 0 {
+		return errors.New("length of relocation section is not a multiple of 12")
+	}
+
+	symbols, _, err := f.getSymbols(SHT_SYMTAB)
+	if err != nil {
+		return err
+	}
+
+	const rVAX32 = 1 // R_VAX_32, a direct 32 bit address
+
+	b := bytes.NewReader(rels)
+	var rela Rela32
+
+	for b.Len() > 0 {
+		binary.Read(b, f.ByteOrder, &rela)
+		symNo := rela.Info >> 8
+		t := rela.Info & 0xff
+
+		if symNo == 0 || symNo > uint32(len(symbols)) {
+			continue
+		}
+		sym := &symbols[symNo-1]
+
+		if t == rVAX32 {
+			putUint(f.ByteOrder, dst, uint64(rela.Off), 4, sym.Value, int64(rela.Addend), false)
 		}
 	}
 

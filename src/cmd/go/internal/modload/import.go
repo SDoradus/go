@@ -761,6 +761,12 @@ func dirInModule(path, mpath, mdir string, isLocal bool) (dir string, haveGoFile
 
 	// Now committed to returning dir (not "").
 
+	if !isLocal {
+		if d := portDir(path, dir); d != "" {
+			return d, true, nil
+		}
+	}
+
 	// Are there Go source files in the directory?
 	// We don't care about build tags, not even "go:build ignore".
 	// We're just looking for a plausible directory.
@@ -778,6 +784,47 @@ func dirInModule(path, mpath, mdir string, isLocal bool) (dir string, haveGoFile
 
 	return dir, haveGoFiles, err
 }
+
+// portDir returns the directory in GOROOT/lib/$GOARCH that takes the place of the
+// package path of another module in dir, or "" if there is none. If there are files
+// for the package in GOROOT/lib/$GOARCH/add, they appear in dir from now on.
+//
+// Few packages outside the standard library know the VAX. The ones that need
+// files for each architecture, golang.org/x/sys/unix above all, are vendored by
+// many programs, in many versions. GOROOT/lib/vax has a new version of these
+// packages with the files for the VAX, and the go command uses it for every
+// program, so that the programs need no change. The packages only ever add to
+// their API, so that the new version can stand in for an old one. Other packages
+// only lack a file with a constant or two; lib/vax/add has these files.
+//
+// This does not apply to the main module and to modules that a replace directive
+// takes from a local directory: whoever works on golang.org/x/sys wants that one.
+func portDir(path, dir string) string {
+	if cfg.Goos != "linux" || cfg.Goarch != "vax" {
+		return ""
+	}
+	lib := filepath.Join(cfg.GOROOT, "lib", cfg.Goarch)
+	portDirCache.Do(dir, func() (bool, error) {
+		add := filepath.Join(lib, "add", filepath.FromSlash(path))
+		if ok, _ := fsys.IsGoDir(add); !ok {
+			return false, nil
+		}
+		if ok, _ := fsys.IsGoDir(dir); !ok {
+			return false, nil // the module does not have the package
+		}
+		return true, fsys.AddFiles(add, dir)
+	})
+	whole := filepath.Join(lib, filepath.FromSlash(path))
+	ok, _ := portDirCache.Do(whole, func() (bool, error) {
+		return fsys.IsGoDir(whole)
+	})
+	if !ok {
+		return ""
+	}
+	return whole
+}
+
+var portDirCache par.ErrCache[string, bool]
 
 // fetch downloads the given module (or its replacement)
 // and returns its location.

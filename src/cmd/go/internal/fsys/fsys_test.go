@@ -1335,3 +1335,60 @@ func testReadDir(t *testing.T, name string, want ...string) {
 		t.Errorf("ReadDir(%q) = %q, %v, want %q, nil", name, names, err, want)
 	}
 }
+
+func TestAddFiles(t *testing.T) {
+	tmp := t.TempDir()
+	from, dir := filepath.Join(tmp, "from"), filepath.Join(tmp, "dir")
+	for name, data := range map[string]string{
+		filepath.Join(from, "new.go"):      "package new",
+		filepath.Join(from, "both.go"):     "package new",
+		filepath.Join(from, "sub", "x.go"): "package x",
+		filepath.Join(dir, "old.go"):       "package old",
+		filepath.Join(dir, "both.go"):      "package old",
+	} {
+		if err := os.MkdirAll(filepath.Dir(name), 0777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		addedMu.Lock()
+		defer addedMu.Unlock()
+		added = nil
+	})
+
+	if err := AddFiles(from, dir); err != nil {
+		t.Fatal(err)
+	}
+	list, err := ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, d := range list {
+		names = append(names, d.Name())
+	}
+	if want := []string{"both.go", "new.go", "old.go"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("ReadDir: %q, want %q", names, want)
+	}
+	for name, want := range map[string]string{"new.go": "package new", "both.go": "package new", "old.go": "package old"} {
+		data, err := ReadFile(filepath.Join(dir, name))
+		if err != nil || string(data) != want {
+			t.Errorf("ReadFile(%s) = %q, %v, want %q", name, data, err, want)
+		}
+	}
+	if got, want := Actual(filepath.Join(dir, "new.go")), filepath.Join(from, "new.go"); got != want {
+		t.Errorf("Actual(new.go) = %s, want %s", got, want)
+	}
+	if _, err := Stat(filepath.Join(dir, "sub")); err == nil {
+		t.Errorf("a subdirectory was added")
+	}
+	if fi, err := Stat(dir); err != nil || !fi.IsDir() {
+		t.Errorf("Stat(dir) = %v, %v", fi, err)
+	}
+	if n := len(Added(from)); n != 0 {
+		t.Errorf("%d files added to the wrong directory", n)
+	}
+}
