@@ -1133,7 +1133,7 @@ func newstack() {
 		throw("missing stack in newstack")
 	}
 	sp := gp.sched.sp
-	if goarch.ArchFamily == goarch.AMD64 || goarch.ArchFamily == goarch.I386 || goarch.ArchFamily == goarch.WASM {
+	if goarch.ArchFamily == goarch.AMD64 || goarch.ArchFamily == goarch.I386 || goarch.ArchFamily == goarch.VAX || goarch.ArchFamily == goarch.WASM {
 		// The call to morestack cost a word.
 		sp -= goarch.PtrSize
 	}

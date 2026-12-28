@@ -86,6 +86,7 @@ var arches = map[string]func(g *gen){
 	"ppc64x":  genPPC64,
 	"riscv64": genRISCV64,
 	"s390x":   genS390X,
+	"vax":     genVAX,
 	"wasm":    genWasm,
 }
 var beLe = map[string]bool{"mips64x": true, "mipsx": true, "ppc64x": true}
@@ -982,4 +983,28 @@ func notImplemented(g *gen) {
 	p := g.p
 	p("// Not implemented yet")
 	p("JMP ·abort(SB)")
+}
+
+func genVAX(g *gen) {
+	p := g.p
+
+	// REI at the end sets the PC and the PSL, with the condition codes. That
+	// is the only instruction which can do both, and a program may use it to
+	// stay in user mode.
+	const regs = 14 * 4 // R0 to R13
+	p("MOVPSL -4(SP)")
+	p("MOVAB -%d(SP), SP", regs+4)
+	for i := 0; i < 14; i += 2 {
+		p("MOVQ R%d, %d(SP)", i, i*4)
+	}
+	p("CALL ·asyncPreempt2(SB)")
+	p("// REI wants the PC first.")
+	p("MOVQ %d(SP), R0", regs)
+	p("MOVL R1, %d(SP)", regs)
+	p("MOVL R0, %d(SP)", regs+4)
+	for i := 12; i >= 0; i -= 2 {
+		p("MOVQ %d(SP), R%d", i*4, i)
+	}
+	p("ADDL2 $%d, SP", regs)
+	p("REI")
 }

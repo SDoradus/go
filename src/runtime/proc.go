@@ -5808,13 +5808,13 @@ func sigprof(pc, sp, lr uintptr, gp *g, mp *m) {
 		return
 	}
 
-	// On mips{,le}/arm, 64bit atomics are emulated with spinlocks, in
+	// On mips{,le}/arm/vax, 64bit atomics are emulated with spinlocks, in
 	// internal/runtime/atomic. If SIGPROF arrives while the program is inside
 	// the critical section, it creates a deadlock (when writing the sample).
 	// As a workaround, create a counter of SIGPROFs while in critical section
 	// to store the count, and pass it to sigprof.add() later when SIGPROF is
 	// received from somewhere else (with _LostSIGPROFDuringAtomic64 as pc).
-	if GOARCH == "mips" || GOARCH == "mipsle" || GOARCH == "arm" {
+	if GOARCH == "mips" || GOARCH == "mipsle" || GOARCH == "arm" || GOARCH == "vax" {
 		if f := findfunc(pc); f.valid() {
 			if stringslite.HasPrefix(funcname(f), "internal/runtime/atomic") {
 				cpuprof.lostAtomic++
