@@ -650,6 +650,17 @@ func TestWindowsStackMemoryCgo(t *testing.T) {
 	}
 }
 
+func TestCgoSigCallerRegs(t *testing.T) {
+	if runtime.GOARCH != "vax" {
+		t.Skip("written in assembly for vax")
+	}
+	t.Parallel()
+	got := runTestProg(t, "testprogcgo", "CgoSigCallerRegs")
+	if want := "OK\n"; got != want {
+		t.Errorf("expected %q got %v", want, got)
+	}
+}
+
 func TestSigStackSwapping(t *testing.T) {
 	switch runtime.GOOS {
 	case "plan9", "windows":

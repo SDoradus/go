@@ -268,7 +268,7 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME,$0
 // The same for programs with cgo. The signal may have come while C code was
 // running, on a thread of C even, so g comes from the thread's memory.
 TEXT runtime·cgoSigtramp(SB),NOSPLIT|TOPFRAME,$0
-	WORD	$0	// entry mask: no registers to save
+	WORD	$0x0fc0	// entry mask: save R6 to R11, the caller may be a C signal handler
 	PUSHL	R13
 	CALL	runtime·load_g(SB)
 	PUSHL	12(R12)	// ucontext
