@@ -53,6 +53,7 @@ func Supported() error {
 	// for the CPU jitter entropy source.
 	switch {
 	case runtime.GOARCH == "wasm",
+		runtime.GOARCH == "vax", // 32 MB for the entropy source is all the memory there is
 		runtime.GOOS == "windows" && runtime.GOARCH == "386",
 		runtime.GOOS == "openbsd", // due to -fexecute-only, see #70880
 		runtime.GOOS == "aix":

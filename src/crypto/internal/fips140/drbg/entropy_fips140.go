@@ -5,11 +5,12 @@
 // Entropy generation in FIPS 140-3 mode uses a scratch buffer in the BSS
 // section (see below), which usually doesn't cost much, except on Wasm, due to
 // the way the linear memory works. FIPS 140-3 mode is not supported on Wasm, so
-// we just use a build tag to exclude it. (Could also exclude other platforms
+// we just use a build tag to exclude it. The same on the VAX, where the kernel
+// does not start a program that wants more memory than there is. (Could also exclude other platforms
 // that does not support FIPS 140-3 mode, but as the BSS variable doesn't cost
 // much, don't bother.)
 //
-//go:build !wasm
+//go:build !wasm && !vax
 
 package drbg
 

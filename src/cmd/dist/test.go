@@ -1759,6 +1759,7 @@ func raceDetectorSupported(goos, goarch string) bool {
 func fips140Supported(goos, goarch string) bool {
 	switch {
 	case goarch == "wasm",
+		goarch == "vax",
 		goos == "windows" && goarch == "386",
 		goos == "openbsd",
 		goos == "aix":

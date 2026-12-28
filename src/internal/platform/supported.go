@@ -65,6 +65,7 @@ func FIPS140Supported(goos, goarch string) bool {
 	// Keep this in sync with crypto/internal/fips140.Supported.
 	switch {
 	case goarch == "wasm",
+		goarch == "vax",
 		goos == "windows" && goarch == "386",
 		goos == "openbsd",
 		goos == "aix":
