@@ -10,6 +10,20 @@
 // (REGTMP), R10 has the context of a closure (REGCTXT), g is R11.
 // The block instructions such as MOVC3 write R0 to R5.
 
+// Save all int registers that could have an index in them, R0 to R13, for
+// panicBounds32. They may be pointers, but if they are they are dead.
+#define SAVEREGS		\
+	MOVQ	R0, 8(SP);	\
+	MOVQ	R2, 16(SP);	\
+	MOVQ	R4, 24(SP);	\
+	MOVQ	R6, 32(SP);	\
+	MOVQ	R8, 40(SP);	\
+	MOVQ	R10, 48(SP);	\
+	MOVQ	R12, 56(SP);	\
+	CLRQ	64(SP);		\
+	MOVL	72(SP), 0(SP);	/* PC immediately after call */ \
+	MOVAB	8(SP), 4(SP)
+
 TEXT runtime·rt0_go(SB),NOSPLIT|NOFRAME|TOPFRAME,$0
 	// R0 = argc, R1 = argv
 	SUBL2	$16, SP
@@ -513,20 +527,6 @@ TEXT runtime·gcWriteBarrier7<ABIInternal>(SB),NOSPLIT,$0
 TEXT runtime·gcWriteBarrier8<ABIInternal>(SB),NOSPLIT,$0
 	MOVL	$32, R9
 	JMP	gcWriteBarrier<>(SB)
-
-// Save all int registers that could have an index in them, R0 to R13, for
-// panicBounds32. They may be pointers, but if they are they are dead.
-#define SAVEREGS		\
-	MOVQ	R0, 8(SP);	\
-	MOVQ	R2, 16(SP);	\
-	MOVQ	R4, 24(SP);	\
-	MOVQ	R6, 32(SP);	\
-	MOVQ	R8, 40(SP);	\
-	MOVQ	R10, 48(SP);	\
-	MOVQ	R12, 56(SP);	\
-	CLRQ	64(SP);		\
-	MOVL	72(SP), 0(SP);	/* PC immediately after call */ \
-	MOVAB	8(SP), 4(SP)
 
 TEXT runtime·panicBounds<ABIInternal>(SB),NOSPLIT,$72-0
 	NO_LOCAL_POINTERS

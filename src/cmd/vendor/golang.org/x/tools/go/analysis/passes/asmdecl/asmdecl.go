@@ -780,6 +780,10 @@ func asmCheckVar(badf func(string, ...any), fn *asmFunc, line, expr string, off 
 				src = 4
 				addr = true
 			}
+			// *x+0(FP) is what the argument x points to.
+			if strings.Contains(line, "*"+expr) {
+				src, dst = 4, 4
+			}
 		}
 	}
 	if dst == 0 {
