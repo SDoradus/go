@@ -48,6 +48,7 @@ func hostByteOrder() byteOrder {
 		"arm", "arm64",
 		"loong64",
 		"mipsle", "mips64le", "mips64p32le",
+		"vax",
 		"nios2",
 		"ppc64le",
 		"riscv", "riscv64",

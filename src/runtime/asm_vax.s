@@ -313,11 +313,12 @@ TEXT NAME(SB),WRAPPER,$MAXSIZE-28;		\
 TEXT callArgs<>(SB),NOSPLIT,$0-0
 	// The length of a MOVC3 is a word. It leaves the ends of both
 	// blocks in R1 and R3.
+loop:
 	CMPL	R6, $0xfffc
 	BLEQU	last
 	MOVC3	$0xfffc, (R1), (R3)
 	SUBL2	$0xfffc, R6
-	JMP	callArgs<>(SB)
+	JMP	loop
 last:
 	MOVC3	R6, (R1), (R3)
 	RET

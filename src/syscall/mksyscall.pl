@@ -31,6 +31,7 @@ my $netbsd = 0;
 my $dragonfly = 0;
 my $arm = 0; # 64-bit value should use (even, odd)-pair
 my $libc = 0;
+my $time64 = 0; # system calls with 64-bit times only
 my $tags = "";  # build tags
 my $newtags = ""; # new style build tags
 my $stdimports = 'import "unsafe"';
@@ -70,6 +71,10 @@ if($ARGV[0] eq "-arm") {
 }
 if($ARGV[0] eq "-libc") {
 	$libc = 1;
+	shift;
+}
+if($ARGV[0] eq "-time64") {
+	$time64 = 1;
 	shift;
 }
 if($ARGV[0] eq "-tags") {
@@ -131,6 +136,10 @@ while(<>) {
 		next;
 	}
 	my ($func, $in, $out, $sysname) = ($2, $3, $4, $5);
+
+	# A new 32-bit Linux port does not have these system calls. The functions
+	# are in syscall_linux_$GOARCH.go.
+	next if $time64 && $func =~ /^(Adjtimex|Nanosleep|Settimeofday|wait4)$/;
 
 	# Split argument lists on comma.
 	my @in = parseparamlist($in);
