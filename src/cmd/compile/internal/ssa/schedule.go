@@ -24,7 +24,7 @@ const (
 	ScoreDefault
 	ScoreFlags
 	ScoreInductionInc // an increment of an induction variable
-	ScoreControl // towards bottom of block
+	ScoreControl      // towards bottom of block
 )
 
 type ValHeap struct {
