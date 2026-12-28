@@ -81,7 +81,7 @@ func portDir(path string, m, repl module.Version, dir string) (string, error) {
 		return "", fmt.Errorf("GOROOT/lib/vax has files for package %s, but modules.txt there does not list module %s", path, m.Path)
 	}
 	if !max.includes(m.Version) {
-		return "", fmt.Errorf("%s %s is not known to work on linux/vax: GOROOT/lib/vax has files for versions up to %s", m.Path, m.Version, max.version)
+		return "", fmt.Errorf("%s %s is not known to work on linux/vax: GOROOT/lib/vax has files for versions up to %v", m.Path, m.Version, max)
 	}
 
 	if hasWhole {
@@ -117,9 +117,17 @@ type portVersion struct {
 	time    time.Time // when it was made, zero if modules.txt does not say
 }
 
+func (max portVersion) String() string {
+	if max.time.IsZero() {
+		return max.version
+	}
+	return max.version + " and commits up to " + max.time.UTC().Format(time.DateOnly)
+}
+
 // includes reports whether version is not newer than max. The number in a
 // pseudo-version says little: a commit of today can be v0.0.0-<date>-<commit>. So
-// its date must not be later, either.
+// its date must not be later, either. An older commit of another branch passes. Its
+// version does not show that.
 func (max portVersion) includes(version string) bool {
 	if !semver.IsValid(version) || semver.Compare(version, max.version) > 0 {
 		return false
