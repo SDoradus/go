@@ -101420,6 +101420,7 @@ var opcodeTable = [...]opInfo{
 		argLen:       2,
 		commutative:  true,
 		clobberFlags: true,
+		needIntTemp:  true,
 		earlyOk:      true,
 		asm:          vax.AEMUL,
 		reg: regInfo{

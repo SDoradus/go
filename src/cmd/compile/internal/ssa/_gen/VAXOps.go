@@ -130,7 +130,7 @@ func init() {
 		{name: "SBWC", argLength: 3, reg: gp2carry1, asm: "SBWC", resultInArg0: true, clobberFlags: true, earlyOk: true},                                                     // arg0 - arg1 - borrow(arg2)
 		{name: "SBWCconst", argLength: 2, reg: gp1carry1, asm: "SBWC", aux: "Int32", resultInArg0: true, clobberFlags: true, earlyOk: true},                                  // arg0 - auxint - borrow(arg1)
 		{name: "EMUL", argLength: 2, reg: gp2pair, typ: "(Int32,UInt32)", asm: "EMUL", commutative: true, clobberFlags: true, earlyOk: true},                                 // arg0 * arg1, signed, returns <high,low>
-		{name: "EMULU", argLength: 2, reg: gp2pair, typ: "(UInt32,UInt32)", asm: "EMUL", commutative: true, clobberFlags: true, earlyOk: true},                               // arg0 * arg1, unsigned, returns <high,low>
+		{name: "EMULU", argLength: 2, reg: gp2pair, typ: "(UInt32,UInt32)", asm: "EMUL", commutative: true, needIntTemp: true, clobberFlags: true, earlyOk: true},            // arg0 * arg1, unsigned, returns <high,low>
 
 		// The most negative number divided by -1 is itself, with remainder 0.
 		{name: "DIVL", argLength: 2, reg: gp21, asm: "DIVL3", clobberFlags: true},                              // arg0 / arg1, signed

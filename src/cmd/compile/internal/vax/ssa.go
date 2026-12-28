@@ -90,7 +90,9 @@ func indexed(v *ssa.Value, scale int16) obj.Addr {
 }
 
 // setBool sets dst to 1 if cond is true for x compared with y by cmp, else
-// to 0. Unsigned conditions come from the C bit without a branch.
+// to 0. It takes the condition codes from the PSL or the C bit and does not
+// branch, because crypto/internal/constanttime relies on that. Only x&y > 0
+// and x&y <= 0, signed, need a branch.
 func setBool(s *ssagen.State, cond int64, cmp obj.As, x, y obj.Addr, dst int16) {
 	d := regAddr(dst)
 	branch1 := ssa.VAXCondBranch(cond)
@@ -108,12 +110,40 @@ func setBool(s *ssagen.State, cond int64, cmp obj.As, x, y obj.Addr, dst int16) 
 		ins(s, vax.AMOVL, constAddr(1), d)
 		ins(s, cmp, x, y)
 		ins(s, vax.ASBWC, constAddr(0), d)
+	case vax.ABEQL, vax.ABNEQ, vax.ABLSS, vax.ABGEQ:
+		compare(s, cmp, x, y)
+		bit := pslZ
+		if branch1 == vax.ABLSS || branch1 == vax.ABGEQ {
+			bit = pslN
+		}
+		pslBit(s, bit, branch1 == vax.ABNEQ || branch1 == vax.ABGEQ, d)
 	default:
+		if cmp != vax.ABITL {
+			// x > y is y < x
+			ins(s, cmp, y, x)
+			pslBit(s, pslN, branch1 == vax.ABLEQ, d)
+			break
+		}
 		ins(s, vax.ACLRL, d)
 		compare(s, cmp, x, y)
 		p := branch(s, ssa.VAXCondBranch(ssa.VAXCondNot(cond)))
 		ins(s, vax.AINCL, d)
 		land(s, p)
+	}
+}
+
+// Condition codes in the processor status longword
+const (
+	pslZ = int64(2)
+	pslN = int64(3)
+)
+
+// pslBit sets d to a condition code, or to its opposite if not is true.
+func pslBit(s *ssagen.State, bit int64, not bool, d obj.Addr) {
+	ins(s, vax.AMOVPSL, d)
+	ins(s, vax.AEXTZV, constAddr(bit), constAddr(1), d, d)
+	if not {
+		ins(s, vax.AXORL2, constAddr(1), d)
 	}
 }
 
@@ -226,17 +256,17 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ins(s, vax.AEMUL, regAddr(v.Args[0].Reg()), regAddr(v.Args[1].Reg()), constAddr(0), regAddr(vax.REG_R0))
 	case ssa.OpVAXEMULU:
 		// EMUL takes x with its highest bit set for x - 1<<32, so y is
-		// missing in the high half.
+		// missing in the high half. No branches: math/bits promises a
+		// time that does not depend on the operands.
 		x, y, hi := regAddr(v.Args[0].Reg()), regAddr(v.Args[1].Reg()), regAddr(vax.REG_R1)
 		ins(s, vax.AEMUL, x, y, constAddr(0), regAddr(vax.REG_R0))
-		ins(s, vax.ATSTL, x)
-		p := branch(s, vax.ABGEQ)
-		ins(s, vax.AADDL2, y, hi)
-		land(s, p)
-		ins(s, vax.ATSTL, y)
-		p = branch(s, vax.ABGEQ)
-		ins(s, vax.AADDL2, x, hi)
-		land(s, p)
+		tmp := regAddr(v.RegTmp())
+		for _, a := range [2][2]obj.Addr{{x, y}, {y, x}} {
+			ins(s, vax.AMCOML, a[0], tmp)
+			ins(s, vax.AASHL, constAddr(-31), tmp, tmp) // 0 if a[0] is negative, else -1
+			ins(s, vax.ABICL3, tmp, a[1], tmp)
+			ins(s, vax.AADDL2, tmp, hi)
+		}
 
 	case ssa.OpVAXANDL:
 		x, y, r := regAddr(v.Args[0].Reg()), regAddr(v.Args[1].Reg()), regAddr(v.Reg())
