@@ -88,8 +88,9 @@ func elfreloc1(ctxt *ld.Link, out *ld.OutBuf, ldr *loader.Loader, s loader.Sym, 
 	case objabi.R_ADDR, objabi.R_DWARFSECREF:
 		typ, add = relocAddr32, uint32(r.Xadd)
 	case objabi.R_CALL, objabi.R_PCREL:
-		// Displacements count from their end, as R_VAX_PC32 does.
-		typ, add = relocPC32, uint32(r.Xadd)
+		// R_VAX_PC32 counts from the end of the field, and Xadd from its
+		// beginning.
+		typ, add = relocPC32, uint32(r.Xadd+int64(r.Size))
 	default:
 		return false
 	}
@@ -112,4 +113,5 @@ func archrelocvariant(*ld.Target, *loader.Loader, loader.Reloc, sym.RelocVariant
 	return -1
 }
 
-func elfsetupplt(*ld.Link, *loader.Loader, *loader.SymbolBuilder, *loader.SymbolBuilder, loader.Sym) {}
+func elfsetupplt(*ld.Link, *loader.Loader, *loader.SymbolBuilder, *loader.SymbolBuilder, loader.Sym) {
+}

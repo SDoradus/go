@@ -265,8 +265,19 @@ TEXT runtime·sigtramp(SB),NOSPLIT|TOPFRAME,$0
 	POPL	R13
 	RETP
 
-TEXT runtime·cgoSigtramp(SB),NOSPLIT,$0
-	UNDEF
+// The same for programs with cgo. The signal may have come while C code was
+// running, on a thread of C even, so g comes from the thread's memory.
+TEXT runtime·cgoSigtramp(SB),NOSPLIT|TOPFRAME,$0
+	WORD	$0	// entry mask: no registers to save
+	PUSHL	R13
+	CALL	runtime·load_g(SB)
+	PUSHL	12(R12)	// ucontext
+	PUSHL	8(R12)	// siginfo
+	PUSHL	4(R12)	// signal
+	CALL	runtime·sigtrampgo(SB)
+	ADDL2	$12, SP
+	POPL	R13
+	RETP
 
 // func mmap(addr unsafe.Pointer, n uintptr, prot, flags, fd int32, off uint32) (p unsafe.Pointer, err int)
 TEXT runtime·mmap(SB),NOSPLIT,$0-32

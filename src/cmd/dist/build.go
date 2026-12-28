@@ -1807,7 +1807,7 @@ var cgoEnabled = map[string]bool{
 	"linux/riscv64":   true,
 	"linux/s390x":     true,
 	"linux/sparc64":   true,
-	"linux/vax":       false,
+	"linux/vax":       true,
 	"android/386":     true,
 	"android/amd64":   true,
 	"android/arm":     true,

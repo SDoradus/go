@@ -24,6 +24,12 @@
 	MOVL	72(SP), 0(SP);	/* PC immediately after call */ \
 	MOVAB	8(SP), 4(SP)
 
+// save_g for code that has just changed g. Writes R9 and the condition codes.
+#define SAVE_G				\
+	TSTB	runtime·iscgo(SB);	\
+	BEQL	2(PC);			\
+	CALL	runtime·save_g(SB)
+
 TEXT runtime·rt0_go(SB),NOSPLIT|NOFRAME|TOPFRAME,$0
 	// R0 = argc, R1 = argv
 	SUBL2	$16, SP
@@ -39,6 +45,23 @@ TEXT runtime·rt0_go(SB),NOSPLIT|NOFRAME|TOPFRAME,$0
 	MOVL	R0, g_stackguard1(g)
 	MOVL	SP, (g_stack+stack_hi)(g)
 
+	// if there is a _cgo_init, call it with DEC's calling convention.
+	MOVL	_cgo_init(SB), R0
+	BEQL	nocgo
+	PUSHL	$0			// arg 3: not used
+	PUSHAB	runtime·tls_g(SB)	// arg 2: x_cgo_inittls sets it
+	PUSHAB	setg_gcc<>(SB)		// arg 1: setg
+	PUSHL	g			// arg 0: G
+	CALLS	$4, (R0)		// keeps R6 to R13
+
+	// update stackguard after _cgo_init
+	MOVL	(g_stack+stack_lo)(g), R0
+	ADDL2	$const_stackGuard, R0
+	MOVL	R0, g_stackguard0(g)
+	MOVL	R0, g_stackguard1(g)
+	SAVE_G
+
+nocgo:
 	// set the per-goroutine and per-mach "registers"
 	MOVL	$runtime·m0(SB), R0
 	MOVL	g, m_g0(R0)
@@ -92,6 +115,7 @@ TEXT runtime·gogo(SB),NOSPLIT,$0-4
 
 TEXT gogo<>(SB),NOSPLIT,$0
 	MOVL	R1, g
+	SAVE_G
 	MOVL	gobuf_sp(R0), SP	// restore SP
 	MOVL	gobuf_ctxt(R0), R10
 	CLRL	gobuf_sp(R0)		// clear to help garbage collector
@@ -119,6 +143,7 @@ TEXT runtime·mcall(SB),NOSPLIT,$0-4
 	MOVL	$runtime·badmcall(SB), R1
 	JMP	(R1)
 ok:
+	SAVE_G
 	MOVL	(g_sched+gobuf_sp)(g), SP	// sp = m->g0->sched.sp
 	PUSHL	R0
 	MOVL	(R10), R1
@@ -158,6 +183,7 @@ TEXT runtime·systemstack(SB),NOSPLIT,$0-4
 
 	// switch to g0
 	MOVL	R2, g
+	SAVE_G
 	MOVL	(g_sched+gobuf_sp)(g), SP
 
 	// call target function
@@ -167,6 +193,7 @@ TEXT runtime·systemstack(SB),NOSPLIT,$0-4
 	// switch back to g
 	MOVL	g_m(g), R0
 	MOVL	m_curg(R0), g
+	SAVE_G
 	MOVL	(g_sched+gobuf_sp)(g), SP
 	CLRL	(g_sched+gobuf_sp)(g)
 	RET
@@ -192,6 +219,7 @@ TEXT runtime·switchToCrashStack0(SB),NOSPLIT,$0-4
 
 	// set g to gcrash
 	MOVL	$runtime·gcrash(SB), g	// g = &gcrash
+	SAVE_G
 	MOVL	R1, g_m(g)		// g.m = curm
 	MOVL	g, m_g0(R1)		// curm.g0 = g
 
@@ -245,6 +273,7 @@ ok2:
 
 	// Call newstack on m->g0's stack.
 	MOVL	m_g0(R1), g
+	SAVE_G
 	MOVL	(g_sched+gobuf_sp)(g), R0
 	TSTL	-4(R0)		// fault if CALL would, before smashing SP
 	MOVL	R0, SP
@@ -401,26 +430,205 @@ TEXT gosave_systemstack_switch<>(SB),NOSPLIT,$0
 ok:
 	RET
 
-// There is no cgo on linux/vax.
+// C functions have DEC's calling convention: CALLS pushes the number of
+// arguments and saves PC, FP, AP and the registers in the entry mask of the
+// function, and RET of the processor (RETP) restores all of that and removes the
+// arguments. GCC's functions keep R6 to R11, and with them g.
 
 // func asmcgocall_no_g(fn, arg unsafe.Pointer)
+// Call fn(arg) aligned appropriately for the gcc ABI.
+// Called on a system stack, and there may be no g yet (during needm).
 TEXT ·asmcgocall_no_g(SB),NOSPLIT,$0-8
-	UNDEF
+	MOVL	fn+0(FP), R0
+	PUSHL	arg+4(FP)
+	CALLS	$1, (R0)
+	RET
 
 // func asmcgocall(fn, arg unsafe.Pointer) int32
+// Call fn(arg) on the scheduler stack.
+// See cgocall.go for more details.
 TEXT ·asmcgocall(SB),NOSPLIT,$0-12
-	UNDEF
-	CLRL	ret+8(FP)	// for vet
+	MOVL	fn+0(FP), R0
+	MOVL	arg+4(FP), R1
+	MOVL	SP, R2
+
+	// Figure out if we need to switch to m->g0 stack.
+	// We get called to create new OS threads too, and those
+	// come in on the m->g0 stack already. Or we might already
+	// be on the m->gsignal stack.
+	MOVL	g, R6
+	BEQL	nosave		// Don't even have a G yet.
+	MOVL	g_m(g), R3
+	CMPL	g, m_gsignal(R3)
+	BEQL	noswitch
+	MOVL	m_g0(R3), R4
+	CMPL	g, R4
+	BEQL	noswitch
+	CALL	gosave_systemstack_switch<>(SB)
+	MOVL	R4, g
+	SAVE_G
+	MOVL	(g_sched+gobuf_sp)(g), SP
+
+noswitch:
+	// Now on a scheduling stack (a pthread-created stack). R6 is the g of the
+	// caller. Its stack might be copied during a callback, so keep the depth
+	// in the stack, not SP. crosscall2 restores R6 and R7 after a callback.
+	SUBL3	R2, (g_stack+stack_hi)(R6), R7
+	PUSHL	R1
+	CALLS	$1, (R0)
+
+	MOVL	R6, g
+	SAVE_G
+	SUBL3	R7, (g_stack+stack_hi)(g), SP
+	MOVL	R0, ret+8(FP)
+	RET
+
+nosave:
+	PUSHL	R1
+	CALLS	$1, (R0)
+	MOVL	R0, ret+8(FP)
 	RET
 
 // cgocallback(fn, frame unsafe.Pointer, ctxt uintptr)
-TEXT ·cgocallback(SB),NOSPLIT,$0-12
-	UNDEF
+// See cgocall.go for more details. crosscall2 has loaded g.
+TEXT ·cgocallback(SB),NOSPLIT,$12-12	// Frame size must match commented places below
+	NO_LOCAL_POINTERS
+
+	// Skip cgocallbackg, just dropm when fn is nil, and frame is the saved g.
+	// It is used to dropm while thread is exiting.
+	TSTL	fn+0(FP)
+	BNEQ	loadg
+	// Restore the g from frame.
+	MOVL	frame+4(FP), g
+	SAVE_G
+	JMP	dropm
+
+loadg:
+	// If g is nil, Go did not create the current thread,
+	// or this thread never called into Go.
+	// Call needm to obtain one for temporary use.
+	// In this case, we're running on the thread stack, so there's
+	// lots of space, but the linker doesn't know. Hide the call from
+	// the linker analysis by using an indirect call through R0.
+	TSTL	g
+	BEQL	needm
+	MOVL	g_m(g), R1
+	MOVL	R1, savedm-4(SP)	// saved copy of oldm
+	JMP	havem
+
+needm:
+	CLRL	savedm-4(SP)
+	MOVL	$runtime·needAndBindM(SB), R0
+	CALL	(R0)
+
+	// Set m->sched.sp = SP, so that if a panic happens
+	// during the function we are about to execute, it will
+	// have a valid SP to run on the g0 stack.
+	// The next few lines (after the havem label)
+	// will save this SP onto the stack and then write
+	// the same SP back to m->sched.sp. That seems redundant,
+	// but if an unrecovered panic happens, unwindm will
+	// restore the g->sched.sp from the stack location
+	// and then systemstack will try to use it. If we don't set it here,
+	// that restored SP will be uninitialized (typically 0) and
+	// will not be usable.
+	MOVL	g_m(g), R1
+	MOVL	m_g0(R1), R2
+	MOVL	SP, (g_sched+gobuf_sp)(R2)
+
+havem:
+	// Now there's a valid m, and we're running on its m->g0.
+	// Save current m->g0->sched.sp on stack and then set it to SP.
+	// Save current sp in m->g0->sched.sp in preparation for
+	// switch back to m->curg stack.
+	// NOTE: unwindm knows that the saved g->sched.sp is at 0(SP).
+	MOVL	m_g0(R1), R2
+	MOVL	(g_sched+gobuf_sp)(R2), 0(SP)
+	MOVL	SP, (g_sched+gobuf_sp)(R2)
+
+	// Switch to m->curg stack and call runtime.cgocallbackg.
+	// Because we are taking over the execution of m->curg
+	// but *not* resuming what had been running, we need to
+	// save that information (m->curg->sched) so we can restore it.
+	// We can restore m->curg->sched.sp easily, because calling
+	// runtime.cgocallbackg leaves SP unchanged upon return.
+	// To save m->curg->sched.pc, we push it onto the curg stack and
+	// open a frame the same size as cgocallback's g0 frame.
+	// Once we switch to the curg stack, the pushed PC will appear
+	// to be the return PC of cgocallback, so that the traceback
+	// will seamlessly trace back into the earlier calls.
+	MOVL	m_curg(R1), g
+	SAVE_G
+	MOVL	(g_sched+gobuf_sp)(g), R4	// prepare stack as R4
+	MOVL	(g_sched+gobuf_pc)(g), -4(R4)	// "push" return PC on the g stack
+	// Gather our arguments into registers.
+	MOVL	fn+0(FP), R0
+	MOVL	frame+4(FP), R1
+	MOVL	ctxt+8(FP), R2
+	MOVAB	-(4+12)(R4), SP	// Must match declared frame size
+	MOVL	R0, 0(SP)
+	MOVL	R1, 4(SP)
+	MOVL	R2, 8(SP)
+	CALL	runtime·cgocallbackg(SB)
+
+	// Restore g->sched (== m->curg->sched) from saved values.
+	MOVL	12(SP), (g_sched+gobuf_pc)(g)	// Must match declared frame size
+	MOVAB	(12+4)(SP), (g_sched+gobuf_sp)(g)	// Must match declared frame size
+
+	// Switch back to m->g0's stack and restore m->g0->sched.sp.
+	// (Unlike m->curg, the g0 goroutine never uses sched.pc,
+	// so we do not have to restore it.)
+	MOVL	g_m(g), R1
+	MOVL	m_g0(R1), g
+	SAVE_G
+	MOVL	(g_sched+gobuf_sp)(g), SP
+	MOVL	0(SP), (g_sched+gobuf_sp)(g)
+
+	// If the m on entry was nil, we called needm above to borrow an m,
+	// 1. for the duration of the call on non-pthread platforms,
+	// 2. or the duration of the C thread alive on pthread platforms.
+	// If the m on entry wasn't nil,
+	// 1. the thread might be a Go thread,
+	// 2. or it wasn't the first call from a C thread on pthread platforms,
+	//    since then we skip dropm to reuse the m in the first call.
+	TSTL	savedm-4(SP)
+	BNEQ	droppedm
+
+	// Skip dropm to reuse it in the next call, when a pthread key has been created.
+	MOVL	_cgo_pthread_key_created(SB), R0
+	// It means cgo is disabled when _cgo_pthread_key_created is a nil pointer, need dropm.
+	BEQL	dropm
+	TSTL	(R0)
+	BNEQ	droppedm
+
+dropm:
+	MOVL	$runtime·dropm(SB), R0
+	CALL	(R0)
+droppedm:
+
+	// Done!
+	RET
+
+// called from cgo wrappers, this function returns g->m->curg.stack.hi.
+// Must obey the gcc calling convention. C code may use R11 for something else.
+TEXT _cgo_topofstack(SB),NOSPLIT|NOFRAME,$0
+	WORD	$0x0a00	// entry mask: save R9 and R11
+	CALL	runtime·load_g(SB)
+	MOVL	g_m(g), R0
+	MOVL	m_curg(R0), R0
+	MOVL	(g_stack+stack_hi)(R0), R0
+	RETP
 
 // void setg(G*); set g. for use by needm.
 TEXT runtime·setg(SB),NOSPLIT,$0-4
 	MOVL	gg+0(FP), g
+	SAVE_G
 	RET
+
+// void setg_gcc(G*); set g, called by crosscall1 with JSB and g in R0.
+TEXT setg_gcc<>(SB),NOSPLIT,$0
+	MOVL	R0, g
+	JMP	runtime·save_g(SB)
 
 TEXT runtime·abort(SB),NOSPLIT,$0-0
 	UNDEF
