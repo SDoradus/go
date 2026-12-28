@@ -30,6 +30,8 @@
 
 package obj
 
+import "cmd/internal/sys"
+
 // Code and data passes.
 
 // brloop returns the ultimate destination of the series of unconditional jumps beginning at p.
@@ -107,7 +109,11 @@ func checkaddr(ctxt *Link, p *Prog, a *Addr) {
 
 	case TYPE_INDIR:
 		// Expect sym and name to be set, nothing else.
-		// Technically more is allowed, but this is only used for *name(SB).
+		// Technically more is allowed, but this is only used for *name(SB),
+		// except on the VAX, which has it as addressing modes.
+		if ctxt.Arch.Family == sys.VAX && a.Val == nil {
+			return
+		}
 		if a.Reg != 0 || a.Index != 0 || a.Scale != 0 || a.Name == 0 || a.Offset != 0 || a.Sym == nil || a.Val != nil {
 			break
 		}

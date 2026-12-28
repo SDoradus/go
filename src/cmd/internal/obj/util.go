@@ -579,6 +579,7 @@ const (
 	RBaseRISCV   = 20 * 1024 // range [20k, 21k)
 	RBaseWasm    = 21 * 1024
 	RBaseLOONG64 = 22 * 1024 // range [22K, 25k)
+	RBaseVAX     = 28 * 1024 // range [28k, 29k); loong64 goes up to 27k
 )
 
 // RegisterRegister binds a pretty-printer (Rconv) for register

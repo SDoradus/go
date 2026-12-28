@@ -625,6 +625,9 @@ func (p *Parser) operand(a *obj.Addr) {
 
 	// Register indirection: (reg) or (index*scale). We are on the opening paren.
 	p.registerIndirect(a, prefix)
+	if prefix == '*' && a.Type == obj.TYPE_MEM && p.arch.Family == sys.VAX {
+		a.Type = obj.TYPE_INDIR // the deferred modes, such as *4(R1)
+	}
 	// fmt.Printf("DONE %s\n", p.arch.Dconv(&emptyProg, 0, a))
 
 	p.expectOperandEnd()

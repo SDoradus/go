@@ -402,6 +402,12 @@ func (p *Parser) asmJump(op obj.As, cond string, a []obj.Addr) {
 		As:   op,
 	}
 	targetAddr := &prog.To
+	if n := len(a); p.arch.Family == sys.VAX && 2 < n && n <= 4 {
+		// The last operand is the target, whatever the others are.
+		prog.From = a[0]
+		prog.AddRestSourceArgs(a[1 : n-1])
+		a = a[n-1:]
+	}
 	switch len(a) {
 	case 0:
 		if p.arch.Family == sys.Wasm {
@@ -606,6 +612,14 @@ func (p *Parser) asmInstruction(op obj.As, cond string, a []obj.Addr) {
 		Ctxt: p.ctxt,
 		Pos:  p.pos(),
 		As:   op,
+	}
+	if n := len(a); p.arch.Family == sys.VAX && 2 < n && n <= 6 {
+		// Any operand can be in memory.
+		prog.From = a[0]
+		prog.AddRestSourceArgs(a[1 : n-1])
+		prog.To = a[n-1]
+		p.append(prog, cond, true)
+		return
 	}
 	switch len(a) {
 	case 0:

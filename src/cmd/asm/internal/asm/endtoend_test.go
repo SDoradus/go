@@ -480,6 +480,10 @@ func TestMIPSEndToEnd(t *testing.T) {
 	testEndToEnd(t, "mips64", "mips64")
 }
 
+func TestVAXEndToEnd(t *testing.T) {
+	testEndToEnd(t, "vax", "vax")
+}
+
 func TestLOONG64Encoder(t *testing.T) {
 	testEndToEnd(t, "loong64", "loong64enc1")
 	testEndToEnd(t, "loong64", "loong64enc2")

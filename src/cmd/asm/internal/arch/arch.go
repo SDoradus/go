@@ -14,6 +14,7 @@ import (
 	"cmd/internal/obj/ppc64"
 	"cmd/internal/obj/riscv"
 	"cmd/internal/obj/s390x"
+	"cmd/internal/obj/vax"
 	"cmd/internal/obj/wasm"
 	"cmd/internal/obj/x86"
 	"fmt"
@@ -79,6 +80,8 @@ func Set(GOARCH string, shared bool) *Arch {
 		return archRISCV64(shared)
 	case "s390x":
 		return archS390x()
+	case "vax":
+		return archVAX()
 	case "wasm":
 		return archWasm()
 	}
@@ -766,6 +769,43 @@ func archS390x() *Arch {
 		RegisterPrefix: registerPrefix,
 		RegisterNumber: s390xRegisterNumber,
 		IsJump:         jumpS390x,
+	}
+}
+
+func archVAX() *Arch {
+	register := make(map[string]int16)
+	for i := vax.REG_R0; i <= vax.REG_SP; i++ {
+		register[obj.Rconv(i)] = int16(i)
+	}
+	// g is R11 and has only this name, to avoid accidents.
+	register["g"] = vax.REGG
+	// Pseudo-registers.
+	register["SB"] = RSB
+	register["FP"] = RFP
+	register["PC"] = RPC
+
+	instructions := make(map[string]obj.As)
+	for i, s := range obj.Anames {
+		instructions[s] = obj.As(i)
+	}
+	for i, s := range vax.Anames {
+		if obj.As(i) >= obj.A_ARCHSPECIFIC {
+			instructions[s] = obj.As(i) + obj.ABaseVAX
+		}
+	}
+	// DEC has two names for these.
+	instructions["BNEQU"] = vax.ABNEQ
+	instructions["BEQLU"] = vax.ABEQL
+	instructions["BGEQU"] = vax.ABCC
+	instructions["BLSSU"] = vax.ABCS
+
+	return &Arch{
+		LinkArch:       &vax.LinkVAX,
+		Instructions:   instructions,
+		Register:       register,
+		RegisterPrefix: nil,
+		RegisterNumber: nilRegisterNumber,
+		IsJump:         jumpVAX,
 	}
 }
 
