@@ -123,6 +123,7 @@ var ErrNotIndexed = errors.New("not in module index")
 var (
 	errDisabled           = fmt.Errorf("%w: module indexing disabled", ErrNotIndexed)
 	errNotFromModuleCache = fmt.Errorf("%w: not from module cache", ErrNotIndexed)
+	errNotInModule        = fmt.Errorf("%w: directory is not in the module", ErrNotIndexed)
 	errFIPS140            = fmt.Errorf("%w: fips140 snapshots not indexed", ErrNotIndexed)
 )
 
@@ -131,6 +132,9 @@ var (
 // using the index, for instance because the index is disabled, or the package
 // is not in a module.
 func GetPackage(modroot, pkgdir string) (*IndexPackage, error) {
+	if !str.HasFilePathPrefix(filepath.Clean(pkgdir), filepath.Clean(modroot)) {
+		return nil, errNotInModule // see portDir in modload
+	}
 	mi, err := GetModule(modroot)
 	if err == nil {
 		return mi.Package(relPath(pkgdir, modroot)), nil

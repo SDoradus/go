@@ -761,6 +761,12 @@ func dirInModule(path, mpath, mdir string, isLocal bool) (dir string, haveGoFile
 
 	// Now committed to returning dir (not "").
 
+	if !isLocal {
+		if d := portDir(path); d != "" {
+			return d, true, nil
+		}
+	}
+
 	// Are there Go source files in the directory?
 	// We don't care about build tags, not even "go:build ignore".
 	// We're just looking for a plausible directory.
@@ -778,6 +784,34 @@ func dirInModule(path, mpath, mdir string, isLocal bool) (dir string, haveGoFile
 
 	return dir, haveGoFiles, err
 }
+
+// portDir returns the directory in GOROOT/lib/$GOARCH that takes the place of the
+// package path of another module, or "" if there is none.
+//
+// Few packages outside the standard library know the VAX. The ones that need
+// files for each architecture, golang.org/x/sys/unix above all, are vendored by
+// many programs, in many versions. GOROOT/lib/vax has a new version of these
+// packages with the files for the VAX, and the go command uses it for every
+// program, so that the programs need no change. The packages only ever add to
+// their API, so that the new version can stand in for an old one.
+//
+// This does not apply to the main module and to modules that a replace directive
+// takes from a local directory: whoever works on golang.org/x/sys wants that one.
+func portDir(path string) string {
+	if cfg.Goos != "linux" || cfg.Goarch != "vax" {
+		return ""
+	}
+	dir := filepath.Join(cfg.GOROOT, "lib", cfg.Goarch, filepath.FromSlash(path))
+	ok, _ := portDirCache.Do(dir, func() (bool, error) {
+		return fsys.IsGoDir(dir)
+	})
+	if !ok {
+		return ""
+	}
+	return dir
+}
+
+var portDirCache par.ErrCache[string, bool]
 
 // fetch downloads the given module (or its replacement)
 // and returns its location.
