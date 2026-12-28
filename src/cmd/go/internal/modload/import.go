@@ -381,8 +381,11 @@ func importFromModules(ld *Loader, ctx context.Context, path string, rs *Require
 		}
 
 		if roots[0] != "" && mods[0].Path != "" && !ld.MainModules.Contains(mods[0].Path) {
-			if dirs[0], err = portDir(path, mods[0], vendorMeta[mods[0]].Replacement, dirs[0]); err != nil {
-				return module.Version{}, "", "", nil, err
+			// A copy of a module in a local directory is used as it is.
+			if r := vendorMeta[mods[0]].Replacement; r.Path == "" || r.Version != "" {
+				if dirs[0], err = portDir(path, mods[0], r, dirs[0]); err != nil {
+					return module.Version{}, "", "", nil, err
+				}
 			}
 		}
 		return mods[0], roots[0], dirs[0], nil, nil

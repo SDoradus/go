@@ -1,0 +1,16 @@
+Written by hand for mod_lib_vax.txt.
+
+-- .mod --
+module golang.org/x/sys
+
+go 1.24
+-- .info --
+{"Version":"v0.40.0","Time":"2026-01-10T00:00:00Z"}
+-- go.mod --
+module golang.org/x/sys
+
+go 1.24
+-- unix/unix.go --
+package unix
+-- other/other.go --
+package other

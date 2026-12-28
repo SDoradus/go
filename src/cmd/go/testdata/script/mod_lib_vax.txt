@@ -34,6 +34,22 @@ env GOARCH=386
 go build .
 env GOARCH=vax
 
+# So is a newer commit with a lower number. An older commit is fine.
+cp go.mod.pseudo go.mod
+cp modules.pseudo vendor/modules.txt
+! go build .
+stderr 'golang.org/x/sys v0.0.0-20990101000000-abcdefabcdef is not known to work on linux/vax'
+cp go.mod.old go.mod
+cp modules.old vendor/modules.txt
+go build .
+
+# So is an overlay for a package that is not used.
+cp go.mod.orig go.mod
+cp modules.orig vendor/modules.txt
+go build .
+! go build -overlay overlay.json .
+stderr 'overlay contains a replacement for .*unix.go, but for linux/vax the package golang.org/x/sys/unix is in GOROOT/lib/vax'
+
 # So is a fork.
 cp go.mod.fork go.mod
 cp modules.fork vendor/modules.txt
@@ -45,6 +61,34 @@ cp go.mod.local go.mod
 go list -mod=mod -f '{{.Dir}}' golang.org/x/sys/unix
 stdout 'src[/\\]local[/\\]unix'
 
+# So is its copy in the vendor directory.
+rm vendor
+rm bolt
+go mod tidy
+go mod vendor
+go list -f '{{.Dir}}' golang.org/x/sys/unix
+stdout 'src[/\\]vendor[/\\]golang.org[/\\]x[/\\]sys[/\\]unix'
+
+# Vendoring copies the module's own files, not those for the VAX.
+rm vendor
+cp go.mod.proxy go.mod
+go mod tidy
+go mod vendor
+exists vendor/golang.org/x/sys/unix/unix.go
+! exists vendor/golang.org/x/sys/unix/zsysnum_linux_vax.go
+go list -f '{{.Dir}}' golang.org/x/sys/unix
+stdout lib[/\\]vax[/\\]golang.org[/\\]x[/\\]sys[/\\]unix
+
+# A newer module can be required if only other systems use it.
+rm vendor
+cd darwin
+go build .
+go mod tidy
+env GOOS=darwin
+env GOARCH=arm64
+go list -f '{{.Dir}}' golang.org/x/sys/unix
+stdout 'sys@v0.999.0'
+
 -- go.mod --
 module m
 
@@ -54,6 +98,53 @@ require (
 	go.etcd.io/bbolt v1.4.3
 	golang.org/x/sys v0.40.0
 )
+-- go.mod.orig --
+module m
+
+go 1.27
+
+require (
+	go.etcd.io/bbolt v1.4.3
+	golang.org/x/sys v0.40.0
+)
+-- go.mod.pseudo --
+module m
+
+go 1.27
+
+require (
+	go.etcd.io/bbolt v1.4.3
+	golang.org/x/sys v0.0.0-20990101000000-abcdefabcdef
+)
+-- go.mod.old --
+module m
+
+go 1.27
+
+require (
+	go.etcd.io/bbolt v1.4.3
+	golang.org/x/sys v0.0.0-20220101000000-abcdefabcdef
+)
+-- go.mod.proxy --
+module m
+
+go 1.27
+
+require golang.org/x/sys v0.40.0
+-- darwin/go.mod --
+module darwin
+
+go 1.27
+
+require golang.org/x/sys v0.999.0
+-- darwin/main.go --
+package main
+
+func main() {}
+-- darwin/z_darwin.go --
+package main
+
+import _ "golang.org/x/sys/unix"
 -- go.mod.new --
 module m
 
@@ -103,6 +194,34 @@ go.etcd.io/bbolt/internal/common
 ## explicit; go 1.24
 golang.org/x/sys/other
 golang.org/x/sys/unix
+-- modules.orig --
+# go.etcd.io/bbolt v1.4.3
+## explicit; go 1.23
+go.etcd.io/bbolt/internal/common
+# golang.org/x/sys v0.40.0
+## explicit; go 1.24
+golang.org/x/sys/other
+golang.org/x/sys/unix
+-- modules.pseudo --
+# go.etcd.io/bbolt v1.4.3
+## explicit; go 1.23
+go.etcd.io/bbolt/internal/common
+# golang.org/x/sys v0.0.0-20990101000000-abcdefabcdef
+## explicit; go 1.24
+golang.org/x/sys/other
+golang.org/x/sys/unix
+-- modules.old --
+# go.etcd.io/bbolt v1.4.3
+## explicit; go 1.23
+go.etcd.io/bbolt/internal/common
+# golang.org/x/sys v0.0.0-20220101000000-abcdefabcdef
+## explicit; go 1.24
+golang.org/x/sys/other
+golang.org/x/sys/unix
+-- overlay.json --
+{"Replace": {"vendor/golang.org/x/sys/unix/unix.go": "other.go.txt"}}
+-- other.go.txt --
+package unix
 -- modules.new --
 # go.etcd.io/bbolt v1.999.0
 ## explicit; go 1.23
@@ -132,3 +251,5 @@ module golang.org/x/sys
 go 1.24
 -- local/unix/unix.go --
 package unix
+-- local/other/other.go --
+package other
