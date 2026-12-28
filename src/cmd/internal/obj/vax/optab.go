@@ -8,7 +8,7 @@ import "cmd/internal/obj"
 
 // An instruction is its opcode and the kinds of its operands, in order.
 type instruction struct {
-	opcode byte
+	opcode uint16 // if it has two bytes, the first one is the low one
 	args   []argKind
 }
 
@@ -24,7 +24,9 @@ const (
 	accField  // the base of a bit field: a register or an address
 	accBranch // a displacement in the instruction
 
-	accMask  = 0xf0
+	isFloat argKind = 0x80 // F_floating or G_floating
+
+	accMask  = 0x70
 	sizeMask = 0x0f
 )
 
@@ -34,14 +36,20 @@ func (k argKind) size() int       { return int(k & sizeMask) }
 const (
 	rb = accRead | 1
 	rw = accRead | 2
+	rf = accRead | 4 | isFloat
 	rl = accRead | 4
+	rg = accRead | 8 | isFloat
 	rq = accRead | 8
 	mb = accModify | 1
 	mw = accModify | 2
+	mf = accModify | 4 | isFloat
 	ml = accModify | 4
+	mg = accModify | 8 | isFloat
 	wb = accWrite | 1
 	ww = accWrite | 2
+	wf = accWrite | 4 | isFloat
 	wl = accWrite | 4
+	wg = accWrite | 8 | isFloat
 	wq = accWrite | 8
 	ab = accAddr | 1
 	aw = accAddr | 2
@@ -211,6 +219,46 @@ var optab = [ALAST & obj.AMask]instruction{
 	ACHMK & obj.AMask:   {0xbc, []argKind{rw}},
 	APROBER & obj.AMask: {0x0c, []argKind{rb, rw, ab}},
 	APROBEW & obj.AMask: {0x0d, []argKind{rb, rw, ab}},
+	AADDF2 & obj.AMask:  {0x40, []argKind{rf, mf}},
+	AADDF3 & obj.AMask:  {0x41, []argKind{rf, rf, wf}},
+	ASUBF2 & obj.AMask:  {0x42, []argKind{rf, mf}},
+	ASUBF3 & obj.AMask:  {0x43, []argKind{rf, rf, wf}},
+	AMULF2 & obj.AMask:  {0x44, []argKind{rf, mf}},
+	AMULF3 & obj.AMask:  {0x45, []argKind{rf, rf, wf}},
+	ADIVF2 & obj.AMask:  {0x46, []argKind{rf, mf}},
+	ADIVF3 & obj.AMask:  {0x47, []argKind{rf, rf, wf}},
+	ACVTFB & obj.AMask:  {0x48, []argKind{rf, wb}},
+	ACVTFW & obj.AMask:  {0x49, []argKind{rf, ww}},
+	ACVTFL & obj.AMask:  {0x4a, []argKind{rf, wl}},
+	ACVTRFL & obj.AMask: {0x4b, []argKind{rf, wl}},
+	ACVTBF & obj.AMask:  {0x4c, []argKind{rb, wf}},
+	ACVTWF & obj.AMask:  {0x4d, []argKind{rw, wf}},
+	ACVTLF & obj.AMask:  {0x4e, []argKind{rl, wf}},
+	AMOVF & obj.AMask:   {0x50, []argKind{rf, wf}},
+	ACMPF & obj.AMask:   {0x51, []argKind{rf, rf}},
+	AMNEGF & obj.AMask:  {0x52, []argKind{rf, wf}},
+	ATSTF & obj.AMask:   {0x53, []argKind{rf}},
+	AADDG2 & obj.AMask:  {0x40fd, []argKind{rg, mg}},
+	AADDG3 & obj.AMask:  {0x41fd, []argKind{rg, rg, wg}},
+	ASUBG2 & obj.AMask:  {0x42fd, []argKind{rg, mg}},
+	ASUBG3 & obj.AMask:  {0x43fd, []argKind{rg, rg, wg}},
+	AMULG2 & obj.AMask:  {0x44fd, []argKind{rg, mg}},
+	AMULG3 & obj.AMask:  {0x45fd, []argKind{rg, rg, wg}},
+	ADIVG2 & obj.AMask:  {0x46fd, []argKind{rg, mg}},
+	ADIVG3 & obj.AMask:  {0x47fd, []argKind{rg, rg, wg}},
+	ACVTGB & obj.AMask:  {0x48fd, []argKind{rg, wb}},
+	ACVTGW & obj.AMask:  {0x49fd, []argKind{rg, ww}},
+	ACVTGL & obj.AMask:  {0x4afd, []argKind{rg, wl}},
+	ACVTRGL & obj.AMask: {0x4bfd, []argKind{rg, wl}},
+	ACVTBG & obj.AMask:  {0x4cfd, []argKind{rb, wg}},
+	ACVTWG & obj.AMask:  {0x4dfd, []argKind{rw, wg}},
+	ACVTLG & obj.AMask:  {0x4efd, []argKind{rl, wg}},
+	AMOVG & obj.AMask:   {0x50fd, []argKind{rg, wg}},
+	ACMPG & obj.AMask:   {0x51fd, []argKind{rg, rg}},
+	AMNEGG & obj.AMask:  {0x52fd, []argKind{rg, wg}},
+	ATSTG & obj.AMask:   {0x53fd, []argKind{rg}},
+	ACVTGF & obj.AMask:  {0x33fd, []argKind{rg, wf}},
+	ACVTFG & obj.AMask:  {0x99fd, []argKind{rf, wg}},
 	ABPT & obj.AMask:    {0x03, nil},
 	AHALT & obj.AMask:   {0x00, nil},
 	ANOOP & obj.AMask:   {0x01, nil},

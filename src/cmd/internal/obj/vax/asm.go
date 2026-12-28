@@ -100,7 +100,7 @@ func (a *assembler) operand(o *obj.Addr, kind argKind) {
 	acc, size := kind.access(), kind.size()
 	switch o.Type {
 	case obj.TYPE_CONST:
-		if acc != accRead {
+		if acc != accRead || kind&isFloat != 0 {
 			break
 		}
 		v := a.constant(o.Offset, size)
@@ -113,7 +113,7 @@ func (a *assembler) operand(o *obj.Addr, kind argKind) {
 		return
 
 	case obj.TYPE_ADDR:
-		if acc != accRead || size != 4 || o.Sym == nil || o.Reg != 0 || o.Index != 0 {
+		if acc != accRead || kind != rl || o.Sym == nil || o.Reg != 0 || o.Index != 0 {
 			break
 		}
 		a.put1(modeImmediate)
@@ -249,6 +249,14 @@ func (a *assembler) moveConst(v int64, to *obj.Addr) {
 
 func constAddr(v int64) *obj.Addr { return &obj.Addr{Type: obj.TYPE_CONST, Offset: v} }
 
+// opcode appends the opcode of an instruction.
+func (a *assembler) opcode(in *instruction) {
+	a.put1(int64(in.opcode & 0xff))
+	if in.opcode > 0xff {
+		a.put1(int64(in.opcode >> 8))
+	}
+}
+
 // emit appends an instruction as the table has it.
 func (a *assembler) emit(as obj.As, args ...*obj.Addr) {
 	in := &optab[as&obj.AMask]
@@ -256,7 +264,7 @@ func (a *assembler) emit(as obj.As, args ...*obj.Addr) {
 		a.ctxt.Diag("%d operands, not %d, for %v", len(args), len(in.args), a.p)
 		return
 	}
-	a.put1(int64(in.opcode))
+	a.opcode(in)
 	for i, o := range args {
 		if in.args[i].access() == accBranch {
 			break // layout does the rest
@@ -274,7 +282,7 @@ func (a *assembler) instruction(p *obj.Prog) {
 	case obj.ATEXT, obj.AFUNCDATA, obj.APCDATA, obj.ANOP, obj.APCALIGN, obj.APCALIGNMAX:
 		return
 	case obj.AUNDEF:
-		a.put1(int64(optab[AHALT&obj.AMask].opcode))
+		a.opcode(&optab[AHALT&obj.AMask])
 		return
 	case obj.ARET:
 		a.put1(opRSB)
@@ -303,7 +311,7 @@ func (a *assembler) instruction(p *obj.Prog) {
 			return
 		}
 		in := &optab[p.As&obj.AMask]
-		a.put1(int64(in.opcode))
+		a.opcode(in)
 		if p.As == APUSHQ {
 			a.operand(args[0], in.args[0])
 			a.put1(modeAutoDec | 0xe)
@@ -399,7 +407,7 @@ func branchSize(p *obj.Prog) int64 {
 
 // inverse returns the opcode of the branch that is taken when this is not.
 func inverse(as obj.As) (byte, bool) {
-	op := optab[as&obj.AMask].opcode
+	op := byte(optab[as&obj.AMask].opcode)
 	switch {
 	case ABNEQ <= as && as <= ABCS, as == ABLBS, as == ABLBC, as == ABBS, as == ABBC:
 		return op ^ 1, true
@@ -533,7 +541,7 @@ func assemble(ctxt *obj.Link, sym *obj.LSym, newprog obj.ProgAlloc) {
 		}
 		if align && (p.As == obj.APCALIGN || p.As == obj.APCALIGNMAX) {
 			for n := obj.AlignmentPadding(int32(p.Pc), p, ctxt, sym); n > 0; n-- {
-				code = append(code, optab[ANOOP&obj.AMask].opcode)
+				code = append(code, byte(optab[ANOOP&obj.AMask].opcode))
 			}
 		}
 		from, to := starts[i], starts[i+1]
